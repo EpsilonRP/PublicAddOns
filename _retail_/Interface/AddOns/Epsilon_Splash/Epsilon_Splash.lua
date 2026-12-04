@@ -19,7 +19,7 @@ local version, build, date, tocversion = GetBuildInfo();
 local addonName = ...
 
 -- Increment this each time we want a new splash within a build number
-local INTERNAL_BUILD_VERSION = 1
+local INTERNAL_BUILD_VERSION = 2
 
 build = tostring(build + INTERNAL_BUILD_VERSION)
 print(build)
@@ -171,6 +171,94 @@ local defaultSplashWidthOffset = 0.12
 
 ---@type table<build, SplashTable>
 local splashVersions = {
+	["45747"] = {
+		tex = "WhatsNew2026",
+		widthOffset = 0.12,
+		heightOffset = 0,
+		realWidth = 1024,
+		realHeight = 512,
+		color = CreateColorFromHexString("FFFFA8F0"),
+		regions = {
+			{
+				x1 = 150,
+				y1 = 189,
+				x2 = 509,
+				y2 = 333,
+				title = "Play as Dracthyr!",
+				lines = "We've done more than just downport Dracthyr though; check out the fresh Epsclusive Customization options!\n\rCreate a new Dracthyr on the character select screen!",
+			},
+			{
+				x1 = 512,
+				y1 = 189,
+				x2 = 871,
+				y2 = 333,
+				title = "Ensembles have arrived!",
+				lines = "EPSILON... ARE YOU READY?\n\rEnsembles are finally here: Customize your mogs beyond anything ever possible before!\n\rClick to open the Ensembles AddOn & start creating your own unique looks!",
+				callback = function(self)
+					hideSplash(); clickMMIcon("Epsilon Ensembles")
+				end
+			},
+			{
+				x1 = 150,
+				y1 = 338,
+				x2 = 389,
+				y2 = 482,
+				title = "Build with Edit Mode!",
+				lines = "Edit Mode is a new hands-on experience for building.\n\rUse click and drag tools to make your building life easier - move, rotate and scale with ease!\n\rLook for the Edit Mode icon at the top of your screen!",
+			},
+			{
+				x1 = 392,
+				y1 = 338,
+				x2 = 632,
+				y2 = 482,
+				title = "Dragonflight Downports",
+				lines = "We've downported a ton of Dragonflight objects & creatures (M2s, WMOs, and Creature Displays) for you to enjoy!\n\rWant to find these? Check out the new upgraded Epsilon Viewer, with 10x the search power using handy filters & catalogues!",
+				callback = function(self)
+					hideSplash(); clickMMIcon("Epsilon Viewer")
+				end
+			},
+			{
+				x1 = 635,
+				y1 = 338,
+				x2 = 873,
+				y2 = 482,
+				title = "Explore New Objects!",
+				lines = "There are 1,071 new custom objects hitting the Epsilon metaphorical shelves!\n\rClick to see a list of pre-fixes to lookup to see what's new!",
+				callback = function(self)
+					local menuList = {
+						{ text = "Categories (Click to search):",                   isTitle = true,      notCheckable = true },
+						{ text = "Tol Barad Collision Fixes",                       notCheckable = true, arg1 = "Eps_TolBarad_",           func = lookupGob },
+						{ text = "Scholomance Expansion",                           notCheckable = true, arg1 = "Eps_Scourge_",            func = lookupGob },
+						{ text = "Frostsaber Rock Remastered",                      notCheckable = true, arg1 = "Eps_Rock_Wintergrasp_",   func = lookupGob },
+						{ text = "HD Orcish Buildings",                             notCheckable = true, arg1 = "Eps_HDOrc_",              func = lookupGob },
+						{ text = "Magic Trees",                                     notCheckable = true, arg1 = "Eps_MagicTree_",          func = lookupGob },
+						{ text = "Godswood (Druids Rejoice!)",                      notCheckable = true, arg1 = "Eps_Godswood_",           func = lookupGob },
+						{ text = "Starbloom Flowers",                               notCheckable = true, arg1 = "Eps_Starbloom_",          func = lookupGob },
+						{ text = "Ancient Building Kit",                            notCheckable = true, arg1 = "Eps_Ancient_",            func = lookupGob },
+						{ text = "Blood Elf Suramar",                               notCheckable = true, arg1 = "Eps_BloodElfSuramar_",    func = lookupGob },
+						{ text = "Human Kingdoms Alliance Garrison Roof Recolours", notCheckable = true, arg1 = "Eps_HumanKingdoms_",      func = lookupGob },
+						{ text = "Ornate Pandaren Retextures",                      notCheckable = true, arg1 = "Eps_OrnatePandaren_",     func = lookupGob },
+						{ text = "Tintable Floating Things & Drapery",              notCheckable = true, arg1 = "Eps_BuildersHaven_Tint_", func = lookupGob },
+						{ text = "Dock Retextures",                                 notCheckable = true, arg1 = "Eps_Dock_",               func = lookupGob },
+						{ text = "Everson Dock Retextures",                         notCheckable = true, arg1 = "Eps_Eversong_",           func = lookupGob },
+						{ text = "HD Silvermoon",                                   notCheckable = true, arg1 = "Eps_ClassicBloodElf_",    func = lookupGob },
+						{ text = "Ancient Draenei",                                 notCheckable = true, arg1 = "Eps_AncientDraenei_",     func = lookupGob },
+						{ text = "Forsaken Kingdom Objects",                        notCheckable = true, arg1 = "Eps_FK_",                 func = lookupGob },
+						{ text = "Tauren Homestead Objects",                        notCheckable = true, arg1 = "Eps_Tauren_",             func = lookupGob },
+					}
+
+					for k, v in ipairs(menuList) do
+						v.tooltipTitle = "Look-up Name:"
+						v.tooltipText = v.arg1
+						v.tooltipOnButton = 1
+					end
+
+					quickMenu(self, menuList)
+				end
+			},
+		}
+	},
+
 	["45746"] = {
 		tex = "WhatsNew2026",
 		widthOffset = 0.12,
