@@ -105,3 +105,49 @@ EpsiLib.Classes = {}
 ---@field leaderGUID number
 ---@field phase number
 ---@field turn number
+
+---@class EnsembleData
+---@class EnsembleSubmeshComponent
+---@field id number      mesh array index (bit in p_enabledMeshMask)
+---@field active boolean
+
+---@class EnsembleGeosetComponent
+---@field id number              full skinSectionId (e.g. 1102)
+---@field active boolean
+---@field submeshes EnsembleSubmeshComponent[]
+
+---@class EnsembleModelComponent
+---@field id number
+---@field filedataid number
+---@field attachmentId number
+---@field geosets EnsembleGeosetComponent[]
+
+---@class EnsembleTextureComponent
+---@field id number
+---@field filedataid number
+---@field sectionId number
+---@field geosets EnsembleGeosetComponent[]
+
+---@class EnsembleData
+---@field ensembleId number
+---@field itemId number
+---@field name string
+---@field isPublic boolean
+---@field ownerGuid number
+---@field inventoryType number
+---@field modelComponents EnsembleModelComponent[]
+---@field textureComponents EnsembleTextureComponent[]
+---@field characterGeosets EnsembleGeosetComponent[]
+---@field icon number  icon fileID (client-only, not in DLL ensemble)
+
+---@class EnsembleClass
+---@field data EnsembleData
+---@field AddItem function
+---@field RemoveComponent function
+---@field ToggleGeoset function
+---@field Equip function
+---@field ToggleSubmesh function
+---@field ToggleCharacterGeoset function
+---@field ToggleCharacterSubmesh function
+---@field EquipOnActor function
+---@field Save function

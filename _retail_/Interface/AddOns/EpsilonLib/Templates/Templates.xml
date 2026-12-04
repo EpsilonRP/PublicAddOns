@@ -5,6 +5,8 @@
 <Include file="Container.xml"/>
 <Include file="PhaseInfoTemplate.xml"/>
 <Include file="EpsilonTemplates.xml"/>
+<Include file="Components.xml"/>
+<Include file="ListEntry.xml"/>
 
 
 <Script file="ContainerTemplate.lua"/>

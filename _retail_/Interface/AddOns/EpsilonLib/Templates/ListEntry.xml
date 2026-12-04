@@ -1,0 +1,66 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+	<Button name="EpsiLib_IconListEntryTemplate" virtual="true">
+		<Size x="270" y="75" />
+		<Anchors>
+		    <Anchor point="TOPLEFT"/>
+			<Anchor point="BOTTOMRIGHT"/>
+		</Anchors>
+
+		<NormalTexture
+			parentKey="normalTexture"
+			file="Interface\AddOns\Epsilon_Ensembles\Assets\Ensembles_Cell_Border_Unselected.blp"
+		>
+			<TexCoords left="0.23" right="0.77" top="0.2" bottom="0.8" />
+			<Anchors>
+			    <Anchor point="TOPLEFT"/>
+				<Anchor point="BOTTOMRIGHT"/>
+			</Anchors>
+		</NormalTexture>
+
+		<PushedTexture
+			parentKey="pushedTexture"
+			file="Interface\AddOns\Epsilon_Ensembles\Assets\Ensembles_Cell_Border_Selected.blp"
+		>
+		    <TexCoords left="0.23" right="0.77" top="0.2" bottom="0.8" />
+			<Anchors>
+			    <Anchor point="TOPLEFT"/>
+				<Anchor point="BOTTOMRIGHT"/>
+			</Anchors>
+		</PushedTexture>
+
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="icon" file="Interface/icons/inv_mushroom_11">
+				    <Size x="60" y="60" />
+				    <Anchors>
+         			    <Anchor point="TOPLEFT" x="10" y="-10" />
+					</Anchors>
+				</Texture>
+			</Layer>
+
+			<Layer level="OVERLAY">
+				<FontString
+                    parentKey="label"
+                    justifyH="LEFT"
+                    justifyV="MIDDLE"
+                    text=""
+                    inherits="GameFontNormal"
+                >
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.icon" relativePoint="RIGHT" x="12" y="0" />
+						<Anchor point="RIGHT" x="-10" y="0" />
+					</Anchors>
+					<FontHeight>
+						<AbsValue val="14" />
+					</FontHeight>
+					<Color r="1" g="1" b="1" a="1" />
+				</FontString>
+			</Layer>
+		</Layers>
+	</Button>
+</Ui>

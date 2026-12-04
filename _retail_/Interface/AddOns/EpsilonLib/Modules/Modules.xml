@@ -4,6 +4,7 @@
 
 	<Script file="init.lua"/>
 	<Script file="misc.lua"/>
+	<Script file="ModelScene.lua"/>
 
 	<Script file="UnitPopupMenus.lua"/>
 	<Script file="SpellBookUI.lua"/>
