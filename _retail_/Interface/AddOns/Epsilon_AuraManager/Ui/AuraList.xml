@@ -23,6 +23,15 @@
 					</Anchors>
 				</FontString>
 			</Layer>
+			<Layer level="BACKGROUND">
+				<Texture name="$parentBackground" atlas="UI-Character-Info-ItemLevel-Bounce" alphaMode="BLEND" desaturated="true">
+					<Size x="300" y="16"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="5" y="-2"/>
+					</Anchors>
+					<Color r="0.33" g="0.33" b="0.33" a="1"/>
+				</Texture>
+			</Layer>
 		</Layers>
 		<Frames>
 			<Button parentKey="EditButton" name="$parentEditButton">
@@ -143,7 +152,7 @@
 	  </OnHide>
     </Scripts>
     <Frames>
-		<Frame name="EpsilonAuraManagerFrameInset" inherits="InsetFrameTemplate">
+		<Frame name="EpsilonAuraManagerFrameInset" parentKey="Inset" inherits="InsetFrameTemplate">
 			<Anchors>
 				<Anchor point="TOPLEFT" x="5" y="-80"/>
 				<Anchor point="BOTTOMRIGHT" x="-6" y="26"/>
