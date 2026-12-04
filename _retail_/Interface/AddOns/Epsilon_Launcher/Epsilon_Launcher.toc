@@ -6,7 +6,7 @@
 ## DefaultState: Enabled
 ## SavedVariables: Epsilon_Launcher_DB
 ## Dependencies: EpsilonLib
-## OptionalDeps: ObjectMover, Epsilon_Viewer, PhaseToolkit, Kinesis
+## OptionalDeps: ObjectMover, Epsilon_Viewer, PhaseToolkit, Kinesis, Epsilon_Ensembles
 ## X-Changes:
 
 Epsilon_Launcher.xml
