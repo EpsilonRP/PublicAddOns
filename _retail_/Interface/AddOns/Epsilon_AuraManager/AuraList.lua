@@ -29,23 +29,12 @@ function EpsilonAuraManagerFrame_OnLoad(self)
 	self.portrait:SetTexture(icon)
 	self.TitleText:SetText("Aura Manager")
 
-	--[[
 	self.TitleBgColor = self:CreateTexture(nil, "BACKGROUND")
 	self.TitleBgColor:SetPoint("TOPLEFT", self.TitleBg)
 	self.TitleBgColor:SetPoint("BOTTOMRIGHT", self.TitleBg)
 	self.TitleBgColor:SetColorTexture(2 / 255, 102 / 255, 148 / 255, 0.5)
-	--]]
 
-	local titleBarColor = CreateColor(2 / 255, 102 / 255, 148 / 255, 0.5)
-	--NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplate")
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
-
-	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)         -- Add the double button border to the top right of the frame.
-	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleBarColor, "Aura Manager") -- Add the title bar to the frame, with a drag bar.
-	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
-
-	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self.Inset, self.Inset.Bg)
-	--self.Inset.Bg:SetVertexColor(0.66, 0.66, 0.66, 1)
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplate")
 
 
 	for i = 2, 17 do
