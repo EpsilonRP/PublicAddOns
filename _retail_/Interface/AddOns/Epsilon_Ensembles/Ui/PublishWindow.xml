@@ -1,0 +1,128 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+   <Frame
+         name="EpsilonEnsemblesPublishFrameArtworkTemplate"
+         inherits="ButtonFrameTemplate"
+         virtual="true"
+    >
+        <Size x="320" y="300" />
+        <Layers>
+            <Layer level="ARTWORK">
+               <Texture
+                    parentKey="DecorationLeft"
+                    file="Interface\AddOns\Epsilon_Ensembles\Assets\Ensembles_Icon_Decoration.blp"
+                >
+                    <Size x="78" y="58" />
+                    <Anchors>
+                        <Anchor point="TOP" x="-50" y="-61" />
+                    </Anchors>
+                </Texture>
+                <Texture
+                    parentKey="DecorationRight"
+                    file="Interface\AddOns\Epsilon_Ensembles\Assets\Ensembles_Icon_Decoration.blp"
+                >
+                     <Size x="78" y="58" />
+                     <Anchors>
+                         <Anchor point="TOP" x="50" y="-61" />
+                     </Anchors>
+                     <TexCoords left="1" right="0" top="0" bottom="1" />
+                 </Texture>
+            </Layer>
+            <Layer level="OVERLAY">
+                <FontString parentKey="EnsembleNameText" inherits="GameFontNormal">
+                    <Anchors>
+                        <Anchor point="TOP" y="-50" />
+                    </Anchors>
+                    <Color r="1" g="1" b="1" a="1" />
+                </FontString>
+                <FontString parentKey="DescriptionLabel" inherits="GameFontNormal" text="Item Description">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="20" y="-120" />
+                    </Anchors>
+                    <Color r="1" g="1" b="1" a="1" />
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+        <Button name="$parentIconButton" parentKey="IconButton">
+            <Size x="42" y="42" />
+        		<NormalTexture
+                    parentKey="icon"
+                    setAllPoints="true"
+                    file="Interface/Icons/inv_misc_questionmark"
+                >
+            </NormalTexture>
+        		<Anchors>
+      			<Anchor point="TOP" y="-70" />
+        		</Anchors>
+            <Scripts>
+                <OnClick>self:GetParent():OnAddIcon()</OnClick>
+            </Scripts>
+        </Button>
+        <ScrollFrame
+                name="$parentDescription"
+                parentKey="Description"
+                inherits="InputScrollFrameTemplate"
+            >
+            <Size x="280" y="86" />
+            <Anchors>
+                <Anchor
+                        point="TOP"
+                        relativeTo="$parentIconButton"
+                        relativePoint="BOTTOM"
+                        y="-30"
+                    />
+            </Anchors>
+        </ScrollFrame>
+        <Button
+                parentKey="SaveButton"
+                text="Publish"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+            >
+            <Anchors>
+                <Anchor point="BOTTOM" y="15" />
+            </Anchors>
+            <Scripts>
+                <OnClick>self:GetParent():OnSave()</OnClick>
+            </Scripts>
+        </Button>
+        </Frames>
+        <Scripts>
+            <OnLoad>
+                ButtonFrameTemplate_HidePortrait(self)
+                ButtonFrameTemplate_HideAttic(self)
+                ButtonFrameTemplate_HideButtonBar(self)
+                -- Same chrome as the main frame (Epsilon Phase Codex look).
+                EpsilonEnsembles_ApplyAlwaysFrame(self, "Publish Ensemble")
+                EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self, self.Bg)
+                self.Inset.Bg:Hide()
+                EpsilonEnsemblesPublishWindow_Style(self)
+                -- Above the create window (same parent, later sibling); the
+                -- icon picker and StaticPopups are DIALOG and stay on top.
+                self:SetFrameStrata("HIGH")
+            </OnLoad>
+            <OnDragStart>
+                self:StartMoving()
+            </OnDragStart>
+            <OnDragStop>
+                self:StopMovingOrSizing()
+            </OnDragStop>
+        </Scripts>
+   </Frame>
+
+    <Frame
+         name="EpsilonEnsemblesPublishFrameCodeTemplate"
+         virtual="true"
+         inherits="EpsilonEnsemblesPublishFrameArtworkTemplate"
+         mixin="EpsilonEnsemblesPublishWindowMixin"
+    >
+        <Scripts>
+            <OnShow method="OnShow"/>
+        </Scripts>
+    </Frame>
+
+</Ui>

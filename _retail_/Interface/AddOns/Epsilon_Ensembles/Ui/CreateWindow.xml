@@ -1,0 +1,269 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+
+<Frame name="EpsilonEnsemblesCreateWindowTemplate" virtual="true" mixin="EpsilonEnsemblesCreateWindowMixin" inherits="ButtonFrameTemplate">
+<Size x="690" y="670"/>
+<Frames>
+    <!-- Page 1: Components (entire editing surface above tabs) -->
+    <Frame parentKey="Page1" hidden="false">
+        <Anchors>
+            <Anchor point="TOPLEFT" x="10" y="-10"/>
+            <Anchor point="BOTTOMRIGHT" x="-10" y="50"/>
+        </Anchors>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="NameLabel" text="Name:" inherits="EpsilonEnsemblesTableFont">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="24" y="-35"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <EditBox parentKey="NameEditBox" autoFocus="false" inherits="InputBoxTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+                <Anchors>
+                    <Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent.NameLabel" x="20" />
+                </Anchors>
+                <Size x="240" y="30"/>
+                <Scripts>
+                    <OnTextChanged method="OnNameChanged"/>
+                </Scripts>
+            </EditBox>
+            <!-- Inventory type of the forged carrier item; selected value is
+                 passed to C_Ensemble.Save on save. Sits between the name
+                 input and the icon; anchored in OnLoad after the Lua-created
+                 "Type" label (layer FontStrings cannot forward-reference
+                 sibling frames in XML). -->
+            <Button parentKey="InventoryTypeButton" text="Neck" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+                <Size x="130" y="32"/>
+                <Scripts>
+                    <OnClick method="OnInventoryTypeClick"/>
+                </Scripts>
+            </Button>
+            <Button parentKey="IconButton" mixin="EpsilonEnsemblesCreateWindowMixin">
+                <Size x="42" y="42"/>
+                <NormalTexture
+                              parentKey="NormalTexture"
+                              setAllPoints="true"
+                              file="Interface/Icons/inv_misc_questionmark"
+                          >
+               	</NormalTexture>
+                <Anchors>
+                    <Anchor point="LEFT" relativeKey="$parent.InventoryTypeButton" relativePoint="RIGHT" x="10" y="0" />
+                </Anchors>
+                <Scripts>
+                    <OnClick method="OnAddIcon"/>
+                </Scripts>
+            </Button>
+            <!-- Components table: one gold box around the label row and the
+                 list (label + list divider is drawn in OnLoad). -->
+            <Frame parentKey="ComponentBox">
+                <Anchors>
+                    <Anchor point="TOPLEFT" x="1" y="-84"/>
+                    <Anchor point="BOTTOMLEFT" x="1" y="14"/>
+                </Anchors>
+                <Size x="389"/>
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="Label" text="Components" inherits="EpsilonEnsemblesTableFont">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="22" y="-8"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <!-- List top (-46) must stay below LABEL_ROW_HEIGHT plus
+                         the 5px label rule, so the rule never cuts a row. -->
+                    <Frame inherits="EpsiLib_ScrollListTemplate" parentKey="List">
+                        <Size x="345" y="380"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="10" y="-46"/>
+                            <Anchor point="BOTTOMRIGHT" x="-6" y="10"/>
+                        </Anchors>
+                    </Frame>
+                    <!-- Doodad Manager gold border; layout applied in OnLoad.
+                         NineSlicePanelTemplate sits at frame level 500, so the
+                         band draws above the rows. -->
+                    <Frame parentKey="NineSlice" inherits="NineSlicePanelTemplate" enableMouse="false"/>
+                </Frames>
+            </Frame>
+            <Frame parentKey="GeosetBox">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.ComponentBox" relativePoint="TOPRIGHT" x="12" y="0"/>
+                    <Anchor point="BOTTOMRIGHT" x="-5" y="14"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="Label" text="Toggle Geosets" inherits="EpsilonEnsemblesTableFont">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="14" y="-8"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <Frame inherits="EpsiLib_ScrollListTemplate" parentKey="List">
+                        <Size x="220" y="380"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="10" y="-46"/>
+                            <Anchor point="BOTTOMRIGHT" x="-6" y="10"/>
+                        </Anchors>
+                    </Frame>
+                    <Frame parentKey="NineSlice" inherits="NineSlicePanelTemplate" enableMouse="false"/>
+                </Frames>
+            </Frame>
+        </Frames>
+    </Frame>
+
+    <!-- Page 2: Character Geosets (entire editing surface above tabs) -->
+    <Frame parentKey="Page2" hidden="true">
+        <Anchors>
+            <Anchor point="TOPLEFT" x="10" y="-10"/>
+            <Anchor point="BOTTOMRIGHT" x="-10" y="50"/>
+        </Anchors>
+        <Frames>
+            <!-- Same table look as page 1, with a thinner gold frame (the
+                 NineSlice is scaled down in OnLoad). Spans both page 1
+                 tables horizontally. -->
+            <Frame parentKey="CharacterBox">
+                <Anchors>
+                    <Anchor point="TOPLEFT" x="1" y="-26"/>
+                    <Anchor point="BOTTOMRIGHT" x="-5" y="14"/>
+                </Anchors>
+                <Frames>
+                    <Frame parentKey="NineSlice" inherits="NineSlicePanelTemplate" enableMouse="false"/>
+                </Frames>
+            </Frame>
+            <Frame inherits="EpsiLib_ScrollListTemplate" parentKey="CharacterGeosetList">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.CharacterBox" relativePoint="TOPLEFT" x="10" y="-46"/>
+                    <Anchor point="BOTTOMRIGHT" relativeKey="$parent.CharacterBox" relativePoint="BOTTOMRIGHT" x="-6" y="10"/>
+                </Anchors>
+            </Frame>
+        </Frames>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="CharacterGeosetsLabel" text="Character Geosets" inherits="EpsilonEnsemblesTableFont">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="23" y="-40"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+
+    <!-- Tab buttons at the bottom, above the Save button -->
+    <Button name="$parentTab1" parentKey="tab1" id="1" inherits="CharacterFrameTabButtonTemplate" text="Components" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="115" y="32"/>
+        <Anchors>
+            <Anchor point="BOTTOMLEFT" x="20" y="-31"/>
+        </Anchors>
+        <Scripts>
+            <OnClick>self.OnTabClick(self:GetParent(),self:GetID())</OnClick>
+        </Scripts>
+    </Button>
+    <Button name="$parentTab2" parentKey="tab2" id="2" inherits="CharacterFrameTabButtonTemplate" text="Character Geosets" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="180" y="32"/>
+        <Anchors>
+            <Anchor point="LEFT" relativeKey="$parent.tab1" relativePoint="RIGHT" x="2" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick>self.OnTabClick(self:GetParent(),self:GetID())</OnClick>
+        </Scripts>
+    </Button>
+
+    <!-- Add/Remove buttons (above tabs, below pages) -->
+    <Button parentKey="AddItemButton" text="Add Item" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="95" y="32"/>
+        <Anchors>
+            <Anchor point="BOTTOMLEFT" y="10" x="10"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnAddItem"/>
+        </Scripts>
+    </Button>
+    <Button parentKey="RemoveComponentButton" text="Remove Component" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="147" y="32"/>
+        <Anchors>
+            <Anchor point="LEFT" relativeKey="$parent.AddItemButton" relativePoint="RIGHT" x="8" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnRemoveComponent"/>
+        </Scripts>
+    </Button>
+    <Button parentKey="ExportButton" text="Export" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="66" y="32"/>
+        <Anchors>
+            <Anchor point="LEFT" relativeKey="$parent.RemoveComponentButton" relativePoint="RIGHT" x="8" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnExport"/>
+        </Scripts>
+    </Button>
+    <!-- Page 2 only: sits left of Export, replacing Add/Remove. Export's
+         anchor never changes, so this is cycle-free. Reload is declared
+         after Reset: WoW XML sibling anchors cannot forward-reference. -->
+    <Button parentKey="ResetGeosetsButton" text="Reset Geosets" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin" hidden="true">
+        <Size x="140" y="32"/>
+        <Anchors>
+            <Anchor point="RIGHT" relativeKey="$parent.ExportButton" relativePoint="LEFT" x="-10" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnResetGeosets"/>
+        </Scripts>
+    </Button>
+    <Button parentKey="ReloadGeosetsButton" text="Reload Geosets" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin" hidden="true">
+        <Size x="140" y="32"/>
+        <Anchors>
+            <Anchor point="RIGHT" relativeKey="$parent.ResetGeosetsButton" relativePoint="LEFT" x="-10" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnReloadGeosets"/>
+        </Scripts>
+    </Button>
+
+    <!-- Save button (shared, very bottom) -->
+    <Button parentKey="SaveButton" text="Save Ensemble" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="122" y="32"/>
+        <Anchors>
+            <Anchor point="BOTTOMRIGHT" relativePoint="BOTTOMRIGHT" x="-20" y="10"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnSave"/>
+        </Scripts>
+    </Button>
+    <!-- Discard Changes: left of Save Ensemble, on both tabs. Declared after
+         Save: sibling anchors cannot forward-reference. -->
+    <Button parentKey="DiscardChangesButton" text="Discard Changes" inherits="EpsilonEnsembles_ButtonTemplate" mixin="EpsilonEnsemblesCreateWindowMixin">
+        <Size x="127" y="32"/>
+        <Anchors>
+            <Anchor point="RIGHT" relativeKey="$parent.SaveButton" relativePoint="LEFT" x="-8" y="0"/>
+        </Anchors>
+        <Scripts>
+            <OnClick method="OnDiscardChanges"/>
+            <OnEnter method="OnDiscardChangesEnter"/>
+            <OnLeave function="GameTooltip_Hide"/>
+        </Scripts>
+    </Button>
+
+    <!-- Add Item window: child of the create window, centered on screen,
+         raised above the other windows via DIALOG strata. -->
+    <Frame parentKey="AddItemWindow" inherits="EpsilonEnsembles_AddItemFrame" hidden="true" frameStrata="DIALOG">
+        <Anchors>
+            <Anchor point="CENTER" relativeTo="UIParent"/>
+        </Anchors>
+        <Size x="590" y="415"/>
+    </Frame>
+</Frames>
+<Scripts>
+    <OnLoad method="OnLoad"/>
+    <OnShow method="OnShow"/>
+    <OnHide method="OnHide"/>
+</Scripts>
+</Frame>
+</Ui>
