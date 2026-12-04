@@ -530,14 +530,25 @@
 
 		  SetPortraitToTexture(self.portrait,"Interface/Icons/misc_rnrpaintbuttonup");
 
+		  --[[
 		  self.TitleBgColor = self:CreateTexture(nil, "BACKGROUND")
 		  self.TitleBgColor:SetPoint("TOPLEFT", self.TitleBg)
 		  self.TitleBgColor:SetPoint("BOTTOMRIGHT", self.TitleBg)
 		  self.TitleBgColor:SetColorTexture(2 / 255, 102 / 255, 148 / 255, 0.5)
 
-		  NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplate")
+		  NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplate")
 
 		  self.TitleText:SetText( "Edit Aura" )
+		  --]]
+		  	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
+			local titleColor = CreateColor(2 / 255, 102 / 255, 148 / 255, 0.5)
+			local titleText = "Edit Aura"
+			local titleDrag = true
+			EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+			EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+			self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+			--self:AdjustPointsOffset(4, 0)
+
 	  </OnLoad>
 	  <OnShow>
 		EpsilonAuraManagerAuraEditor_Refresh()

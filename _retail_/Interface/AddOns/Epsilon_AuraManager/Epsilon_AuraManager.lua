@@ -21,6 +21,10 @@ local loadCallbacks = {}
 local categories = { "overrides", "suppress", "custom" }
 local lastPhase = 169
 
+local function sysMsg(text)
+	SendSystemMessage(EpsiSystemBlue:WrapTextInColorCode("EpsilonLib [GameObject]") .. ": " .. (text and text or "ERROR") .. "|r")
+end
+
 -- to map index of aura to index of button - since we hide some auras
 local auraMappingTable = {
 	["HELPFUL"] = {},
@@ -150,8 +154,11 @@ end
 local function decompressForAddonMsg(str)
 	--str = LibDeflate:DecodeForWoWAddonChannel(str)
 	str = LibDeflate:DecodeForWoWChatChannel(str)
+	if not str or (type(str) ~= "string" and type(str) ~= "table") or str == "" then return end
 	str = LibDeflate:DecompressDeflate(str)
+	if not str or (type(str) ~= "string" and type(str) ~= "table") or str == "" then return end
 	_, str = AceSerializer:Deserialize(str)
+	if not str or (type(str) ~= "string" and type(str) ~= "table") or str == "" then return end
 	return str;
 end
 
@@ -984,7 +991,9 @@ function Epsilon_AuraManager:OnInitialize()
 			local data = compressForAddonMsg(table)
 			AceComm:SendCommMessage(prefix, data, "WHISPER", sender)
 		else
+			if not message or message == "" then sysMsg("Invalid Spell Data from " .. sender) end
 			local table = decompressForAddonMsg(message)
+			if not table or not table.auras then sysMsg("Invalid Spell Data from " .. sender) end
 			playerAuras[sender] = table.auras
 		end
 	end)
