@@ -1032,14 +1032,14 @@ function EpsilonEnsemblesMainFrameMixin:OnLoad()
 	end)
 	UIDropDownMenu_SetText(animDropdown, PREVIEW_ANIMATIONS[1].text)
 	self.animationDropdown = animDropdown
-	self.previewPaused = true -- the preview starts with Pause ticked
+	self.previewPaused = false -- the preview plays; Pause is hidden below
 	local pauseCheck = CreateFrame("CheckButton", nil, self, "UICheckButtonTemplate")
 	pauseCheck:SetSize(22, 22)
 	pauseCheck:SetPoint("LEFT", animDropdown, "RIGHT", -10, 2)
 	pauseCheck:SetFrameLevel(animDropdown:GetFrameLevel())
 	local pauseLabel = pauseCheck.text or pauseCheck.Text
 	if pauseLabel then pauseLabel:SetText("Pause") end
-	pauseCheck:SetChecked(true)
+	pauseCheck:SetChecked(false)
 	pauseCheck:SetScript("OnClick", function(btn)
 		self.previewPaused = btn:GetChecked() and true or false
 		-- Freeze or release the scene where it stands; nothing restarts.
@@ -1050,6 +1050,9 @@ function EpsilonEnsemblesMainFrameMixin:OnLoad()
 		end
 	end)
 	self.pauseCheck = pauseCheck
+	-- Hidden for now: every edit rebuilds the preview scene, so a paused
+	-- preview replayed its pose before freezing again.
+	pauseCheck:Hide()
 	-- Faded until the actor window (or the dropdown / its open menu, or the
 	-- Pause checkbox) is hovered. The checkbox is not a child of the
 	-- dropdown, so it is faded along with it here.
