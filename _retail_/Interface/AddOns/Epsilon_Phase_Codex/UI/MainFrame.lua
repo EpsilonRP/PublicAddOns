@@ -14,7 +14,19 @@ EpsilonPhasesMainFrame:SetTitle("Phase Codex")
 ButtonFrameTemplate_HideButtonBar(EpsilonPhasesMainFrame)
 EpsilonPhasesMainFrame:Hide()
 EpsilonPhasesMainFrame:SetHyperlinksEnabled(true)
-NineSliceUtil.ApplyLayoutByName(EpsilonPhasesMainFrame.NineSlice, "EpsilonGoldBorderFrameTemplate")
+--NineSliceUtil.ApplyLayoutByName(EpsilonPhasesMainFrame.NineSlice, "Epsilon//GoldBorderFrameTemplate")
+
+do
+	local self = EpsilonPhasesMainFrame
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
+	local titleColor = CreateColor(0.30, 0.10, 0.40, 0.5)
+	local titleText = "Phase Codex"
+	local titleDrag = true
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	--self:AdjustPointsOffset(4, 0)
+end
 
 if EpsilonPhasesMainFrame.NineSlice then
 	EpsilonPhasesMainFrame.NineSlice:SetFrameLevel(1)
@@ -30,12 +42,14 @@ EpsilonPhasesMainFrame:SetScript("OnHyperlinkClick", (function(self, link)
 	local dialog = StaticPopup_Show("CLICK_LINK_CLICKURL", "", "", link)
 end))
 
+--[[
 local titleBgColor = EpsilonPhasesMainFrame:CreateTexture(nil, "BACKGROUND")
 titleBgColor:SetPoint("TOPLEFT", EpsilonPhasesMainFrame.TitleBg)
 titleBgColor:SetPoint("BOTTOMRIGHT", EpsilonPhasesMainFrame.TitleBg)
 titleBgColor:SetColorTexture(0.30, 0.10, 0.40, 0.5)
 
 EpsilonPhasesMainFrame.TitleBgColor = titleBgColor
+--]]
 
 EpsilonPhasesMainFrame.TopTileStreaks:SetTexture(EpsilonPhases.ASSETS_PATH .. "/EpsiIndexBG")
 EpsilonPhasesMainFrame.TopTileStreaks:SetVertexColor(0.45, 0.45, 0.45)
@@ -43,6 +57,7 @@ EpsilonPhasesMainFrame.TopTileStreaks:SetVertexColor(0.45, 0.45, 0.45)
 EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(EpsilonPhasesMainFrame, EpsilonPhasesMainFrame.Bg)
 EpsilonPhasesMainFrame.Inset.Bg:Hide()
 
+--[[
 local dragBar = CreateFrame("Frame", nil, EpsilonPhasesMainFrame)
 dragBar:SetPoint("TOPLEFT")
 dragBar:SetPoint("TOPRIGHT", -20, 0)
@@ -58,6 +73,7 @@ end)
 dragBar:SetScript("OnDragStop", function(self)
 	self:GetParent():StopMovingOrSizing()
 end)
+--]]
 
 local portrait = EpsilonPhasesMainFrame:CreateTexture(nil, "OVERLAY")
 portrait:SetTexture(EpsilonPhases.ASSETS_PATH .. "/EpsilonTrayIconCodex.blp")

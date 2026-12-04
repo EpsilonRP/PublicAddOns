@@ -33,7 +33,7 @@ local function sendPhaseInfo(detailsInput)
 end
 
 settingsFrame:SetSize(250, 600)
-settingsFrame:SetPoint("TOPRIGHT", EpsilonPhasesMainFrame, "TOPRIGHT", 251, 0)
+settingsFrame:SetPoint("TOPLEFT", EpsilonPhasesMainFrame, "TOPRIGHT", 5, 0)
 EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(settingsFrame, settingsFrame.Bg, EpsilonPhases.ASSETS_PATH .. "/ManagerBG")
 settingsFrame.Inset.Bg:Hide()
 
@@ -41,7 +41,27 @@ settingsFrame:SetToplevel(true)
 ButtonFrameTemplate_HidePortrait(settingsFrame)
 ButtonFrameTemplate_HideAttic(settingsFrame)
 ButtonFrameTemplate_HideButtonBar(settingsFrame)
-NineSliceUtil.ApplyLayoutByName(settingsFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+
+--[[
+NineSliceUtil.ApplyLayoutByName(settingsFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+local titleBgColor = settingsFrame:CreateTexture(nil, "BACKGROUND")
+titleBgColor:SetPoint("TOPLEFT", settingsFrame.TitleBg)
+titleBgColor:SetPoint("BOTTOMRIGHT", settingsFrame.TitleBg)
+titleBgColor:SetColorTexture(0.30, 0.10, 0.40, 0.5)
+--]]
+
+do
+	local self = settingsFrame
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.30, 0.10, 0.40, 0.5)
+	local titleText = "Phase Info"
+	local titleDrag = nil
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+end
+
+
 settingsFrame:Hide()
 
 local colorPickerFrame = _G["ColorPickerFrame"]
@@ -88,11 +108,6 @@ hexLabel:SetText("Hex Code")
 hexLabel:SetPoint("CENTER", hexInput, "TOP")
 hexLabel:SetJustifyH("CENTER")
 --]]
-
-local titleBgColor = settingsFrame:CreateTexture(nil, "BACKGROUND")
-titleBgColor:SetPoint("TOPLEFT", settingsFrame.TitleBg)
-titleBgColor:SetPoint("BOTTOMRIGHT", settingsFrame.TitleBg)
-titleBgColor:SetColorTexture(0.30, 0.10, 0.40, 0.5)
 
 local iconChangeButton = CreateFrame("Button", "EpsilonPhasesSettingsIconChangeButton", settingsFrame)
 iconChangeButton:SetSize(64, 64)
