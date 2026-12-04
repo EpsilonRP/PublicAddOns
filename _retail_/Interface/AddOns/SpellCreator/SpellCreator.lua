@@ -97,10 +97,7 @@ SCForgeMainFrame:SetScript("OnMouseDown", function(self)
 	self:Raise()
 end)
 
---NineSliceUtil.ApplyLayout(SCForgeMainFrame, "BFAMissionAlliance") -- You can use this to apply other nine-slice templates to a nine-slice frame. We want a custom Nine-Slice tho so below is my application of it.
-
-NineSliceUtil.ApplyLayoutByName(SCForgeMainFrame.NineSlice, "EpsilonGoldBorderFrameDoubleButtonTemplate")
-
+--Nine Slice moved to MainFrame.lua
 Portrait.init()
 
 -- The top bar Spell Info Boxes
@@ -111,10 +108,24 @@ background:SetTexture(ADDON_PATH .. "/assets/bookbackground_full")
 background:SetVertTile(false)
 background:SetHorizTile(false)
 background:SetAllPoints()
+background:SetDrawLayer("BORDER", -8)
 
+EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(SCForgeMainFrame, SCForgeMainFrame.Bg)
+SCForgeMainFrame.TopTileStreaks:SetColorTexture(43 / 255, 41 / 255, 35 / 255, 0.6)
+SCForgeMainFrame.BottomTileStreaks = SCForgeMainFrame:CreateTexture(nil, "BORDER")
+local bts = SCForgeMainFrame.BottomTileStreaks
+bts:SetColorTexture(43 / 255, 41 / 255, 35 / 255, 0.6)
+bts:SetPoint("BOTTOMLEFT")
+bts:SetPoint("BOTTOMRIGHT")
+bts:SetHeight(24)
+
+local bgOverlayTexture = ADDON_PATH .. "/assets/forge_ui_bg_anim"
 background.Overlay = SCForgeMainFrame.Inset:CreateTexture(nil, "BACKGROUND")
-background.Overlay:SetTexture(ADDON_PATH .. "/assets/forge_ui_bg_anim")
+background.Overlay:SetTexture(bgOverlayTexture)
 background.Overlay:SetAllPoints()
+--background.Overlay:SetPoint("TOPLEFT", 12, 0)
+--background.Overlay:SetPoint("BOTTOMRIGHT", -12, 0)
+EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(SCForgeMainFrame, background.Overlay, "highlight")
 background.Overlay:SetAlpha(0.02)
 
 SpellRow.addAddRowRow()

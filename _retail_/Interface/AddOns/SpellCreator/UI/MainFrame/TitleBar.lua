@@ -1,6 +1,8 @@
 ---@class ns
 local ns = select(2, ...)
 
+-- THE MAIN FRAME'S FORGE SECTION TITLE BAR (Delay -- Action -- Self -- Input -- Revert -- If)
+
 local MainFrame = ns.UI.MainFrame.MainFrame
 
 local columnWidths = MainFrame.size.columnWidths

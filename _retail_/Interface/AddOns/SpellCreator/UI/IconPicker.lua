@@ -55,12 +55,17 @@ end
 function IconPicker.IconPicker_OnLoad(self)
 	-- self.portrait:SetTexture("Interface/AddOns/DiceMaster/Texture/logo")
 	ButtonFrameTemplate_HidePortrait(self)
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	ButtonFrameTemplate_HideAttic(self)
 	self.TitleText:SetText("Icons")
+
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)                             -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, ns.Constants.ADDON_COLORS.PERSONAL_VAULT, "Icons") -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
 
 	self:SetClampedToScreen(true)
 	self:RegisterForDrag("LeftButton")
-	ButtonFrameTemplate_HideAttic(self)
 
 	-- create icon map
 	self.icons = {}
