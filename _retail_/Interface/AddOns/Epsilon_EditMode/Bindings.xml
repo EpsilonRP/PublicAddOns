@@ -1,0 +1,98 @@
+<Bindings>
+    <Binding name="EPSILON_EDIT_MODE_LITE_CYCLE_GIZMO" header="EPSILON_EDIT_MODE_LITE_GIZMOS" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("cycleGizmo")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_MOVE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("move")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_ROTATE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("rotate")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_SCALE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("scale")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_PIVOT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("pivot")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_SELECT" header="EPSILON_EDIT_MODE_LITE_SELECTION" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("select")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_SELECT_GROUP" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("group")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_DESELECT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("deselect")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_DELETE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("delete")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_UNDO" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("undo")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_REDO" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("redo")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_COPY" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("copy")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_PASTE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("paste")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_GRAB" header="EPSILON_EDIT_MODE_LITE_GRABBING" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("grab")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_CYCLE_MOUSEWHEEL_ROTATION" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("cycleMousewheelRotation")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_RANDOMIZE_TURN" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("randomizeTurn")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_RANDOMIZE_SCALE" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("randomizeScale")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_SNAP" header="EPSILON_EDIT_MODE_LITE_SNAPPING" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("snap")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_SET_FROM_SELECTED" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("fromSelected")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_FORWARD" header="EPSILON_EDIT_MODE_LITE_MOVEMENT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeForward", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_BACK" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeBack", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_LEFT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeLeft", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_RIGHT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeRight", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_UP" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeUp", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NUDGE_DOWN" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeDown", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_TURN_LEFT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeTurnLeft", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_TURN_RIGHT" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeTurnRight", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_SCALE_DOWN" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeScaleDown", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_MENU_SCALE_UP" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="true">
+        EpsilonEditModeAPI.RunLiteBinding("nudgeScaleUp", keystate == "down")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NOCLIP_MOVEMENT" header="EPSILON_EDIT_MODE_LITE_CAMERA" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("noclipMovement")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_NOCLIP_CAMERA" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("noclipCamera")
+    </Binding>
+    <Binding name="EPSILON_EDIT_MODE_LITE_WMO_INTERIORS" category="BINDING_HEADER_EPSILON_EDIT_MODE_LITE" runOnUp="false">
+        EpsilonEditModeAPI.RunLiteBinding("wmoInteriors")
+    </Binding>
+</Bindings>

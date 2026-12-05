@@ -58,12 +58,25 @@ EpsilonPhasesPhaseListFrame:SetSize(300, 621)
 EpsilonPhasesPhaseListFrame:SetPoint("LEFT", EpsilonPhasesMainFrame, "LEFT", -300, -20)
 EpsilonPhasesPhaseListFrame:SetToplevel(true)
 EpsilonPhasesPhaseListFrame:EnableMouse(true)
-EpsilonPhasesPhaseListFrame.TitleBgColor = titleBgColor
+--EpsilonPhasesPhaseListFrame.TitleBgColor = titleBgColor
 EpsilonPhasesPhaseListFrame:SetTitle("Phases")
 EpsilonPhasesPhaseListFrame:EnableMouseWheel()
 EpsilonPhasesPhaseListFrame:Hide()
 
-NineSliceUtil.ApplyLayoutByName(EpsilonPhasesPhaseListFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+--NineSliceUtil.ApplyLayoutByName(EpsilonPhasesPhaseListFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+
+do
+	local self = EpsilonPhasesPhaseListFrame
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.30, 0.10, 0.40, 0.5)
+	local titleText = "Phases"
+	local titleDrag = false
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	--self:AdjustPointsOffset(4, 0)
+end
+
 if EpsilonPhasesPhaseListFrame.NineSlice then
 	EpsilonPhasesPhaseListFrame.NineSlice:SetFrameLevel(1)
 end
@@ -87,8 +100,8 @@ end)
 -- so that the close button is properly clickable <.<
 local inviscloseButton = CreateFrame("Button", nil, EpsilonPhasesPhaseListFrame, "UIPanelCloseButton")
 inviscloseButton:SetPoint("CENTER", closeButton, "CENTER")
-inviscloseButton:SetNormalTexture(nil)
-inviscloseButton:SetPushedTexture(nil)
+inviscloseButton:SetNormalTexture("interface/buttons/ui-spellbookicon-nextpage-up")
+inviscloseButton:SetPushedTexture("interface/buttons/ui-spellbookicon-nextpage-down")
 inviscloseButton:SetFrameLevel(500)
 inviscloseButton:SetScript("OnClick", function(self, _)
 	if EpsilonPhasesPhaseListFrame:IsVisible() then
@@ -131,11 +144,12 @@ EpsilonPhasesPhaseListFrame.Inset:SetPoint("BOTTOMRIGHT", -6, 20)
 EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(EpsilonPhasesPhaseListFrame, EpsilonPhasesPhaseListFrame.Bg)
 EpsilonPhasesPhaseListFrame.Inset.Bg:Hide()
 
+--[[
 local phaseListTitleBgColor = EpsilonPhasesPhaseListFrame:CreateTexture(nil, "BACKGROUND")
 phaseListTitleBgColor:SetPoint("TOPLEFT", EpsilonPhasesPhaseListFrame.TitleBg)
 phaseListTitleBgColor:SetPoint("BOTTOMRIGHT", EpsilonPhasesPhaseListFrame.TitleBg)
 phaseListTitleBgColor:SetColorTexture(0.30, 0.10, 0.40, 0.5)
-
+--]]
 
 EpsilonPhasesPhaseListScrollbar = CreateFrame("Slider", EpsilonPhasesPhaseListScrollbar, EpsilonPhasesPhaseListFrame,
 	"MinimalScrollBarTemplate")

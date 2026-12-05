@@ -1,0 +1,179 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+    <ModelScene
+        name="EpsilonEnsembles_DressingRoomArtTemplate"
+        virtual="true"
+        movable="true"
+        enableMouse="true"
+        inherits="PanningModelSceneMixinTemplate"
+    >
+        <Size x="326" y="446" />
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture
+                    parentKey="Backdrop"
+                    file="Interface\Addons\Epsilon_Ensembles\Assets\EnsemblesAssets"
+                >
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="0" y="0" />
+                            <Anchor point="BOTTOMRIGHT" x="0" y="0" />
+                        </Anchors>
+                        <TexCoords
+                        left="0.5420"
+                        right="0.9551"
+                        top="0.3770"
+                        bottom="0.9395"
+                    />
+                </Texture>
+            </Layer>
+        </Layers>
+        <Anchors>
+            <Anchor
+                point="BOTTOMLEFT"
+                relativeTo="$parentInset"
+                relativePoint="BOTTOMLEFT"
+                y="-30"
+            />
+        </Anchors>
+        <Scripts>
+            <OnLoad>
+            local modelScene = self
+            modelScene.cameras = {};
+            modelScene:SetLightPosition(0, 0, 3);
+            modelScene:SetLightDirection(0, 0, -3);
+            modelScene:SetLightDiffuseColor(0.3, 0.3, 0.3);
+        
+            local camera = CameraRegistry:CreateCameraByType("OrbitCamera");
+            camera.panningXOffset = 0;
+            camera.panningYOffset = 0;
+            camera.modelSceneCameraInfo = {
+                flags = 0,
+            }
+            modelScene:AddCamera(camera);
+            -- Target straight at the actor so it is centred in the viewport.
+            -- ModelScene axes: x = depth, y = left/right, z = up.
+            camera:SetTarget(0, 0, 0);
+            camera:SnapToTargetInterpolationTarget();
+            camera:SetPitch(0);
+            camera:SetMinZoomDistance(0.5);
+            camera:SetMaxZoomDistance(4);
+            camera:SetZoomDistance(2.5);
+            camera:SetLeftMouseButtonXMode(ORBIT_CAMERA_MOUSE_MODE_YAW_ROTATION, true);
+            camera:SetLeftMouseButtonYMode(ORBIT_CAMERA_MOUSE_MODE_PITCH_ROTATION, true);
+            camera:SetRightMouseButtonXMode(ORBIT_CAMERA_MOUSE_PAN_HORIZONTAL, true);
+            camera:SetRightMouseButtonYMode(ORBIT_CAMERA_MOUSE_PAN_VERTICAL, true);
+            -- Epsilon client OrbitCamera does not process mouse drags on its own;
+            -- replicate Epsilon_Viewer's OnUpdate to route drag deltas to the camera.
+            camera.OnUpdate = function(self, elapsed)
+                if self:IsLeftMouseButtonDown() then
+                    local deltaX, deltaY = GetScaledCursorDelta();
+                    self:HandleMouseMovement(self.buttonModes.leftX, deltaX * self:GetDeltaModifierForCameraMode(self.buttonModes.leftX), not self.buttonModes.leftXinterpolate);
+                    self:HandleMouseMovement(self.buttonModes.leftY, deltaY * self:GetDeltaModifierForCameraMode(self.buttonModes.leftY), not self.buttonModes.leftYinterpolate);
+                end
+
+                if self:IsRightMouseButtonDown() then
+                    local deltaX, deltaY = GetScaledCursorDelta();
+                    self:HandleMouseMovement(self.buttonModes.rightX, deltaX * self:GetDeltaModifierForCameraMode(self.buttonModes.rightX), not self.buttonModes.rightXinterpolate);
+                    self:HandleMouseMovement(self.buttonModes.rightY, -deltaY * self:GetDeltaModifierForCameraMode(self.buttonModes.rightY), not self.buttonModes.rightYinterpolate);
+                end
+
+                self:UpdateInterpolationTargets(elapsed);
+                self:SynchronizeCamera();
+            end
+
+            -- Keep a handle on the camera so a scene reset can detach its
+            -- OnUpdate before discarding the scene.
+            modelScene.camera = camera;
+
+            -- One preview actor per scene instance, undressed so the base
+            -- model is naked. MainFrame.lua resets the preview by recreating
+            -- the WHOLE scene from this template: this client cannot remove
+            -- individual actors from a ModelScene (old actors keep
+            -- rendering), and C_Ensemble has no unequip — a brand-new scene
+            -- is the only guaranteed-clean slate.
+            local actor = modelScene:CreateActor(nil, "ModelSceneActorTemplate");
+            actor:SetScale(0.6);
+            actor:SetPosition(0, 0, -0.8);
+            actor:SetAnimationBlendOperation(0);
+            actor:SetAlpha(1);
+            actor:SetModelByUnit("player")
+            actor:Undress(); -- strip the player's own gear: naked base model
+            -- Lock to the stand animation: the default idle wanders around
+            -- the scene (To-Do: StandCharacterCreate for preview model).
+            actor:SetAnimation(0);
+            actor:SetPitch(0);
+            actor:SetYaw(0);
+            modelScene.actor = actor
+
+            -- This client's model hit-testing swallows mouse events when the
+            -- cursor is over the rendered model itself, so orbit control
+            -- (rotate / zoom / pan) dies over the model while working over
+            -- the background. A transparent mouse-catcher above the scene
+            -- receives those events instead and forwards them to the scene's
+            -- own handlers, which store the button state and drive the
+            -- active camera exactly as the engine would have.
+            local overlay = CreateFrame("Frame", nil, modelScene)
+            -- The model's 3D rendering is clipped to this overlay's bounds
+            -- and renders above every UI frame (observed in-game), so the
+            -- overlay doubles as the model viewport. Inset it past the 32px
+            -- metal border so the model can never render over the border,
+            -- on any side (the visible band sits 12-22px in from the scene
+            -- edge at native scale). Explicit SetPoint, NOT SetAllPoints:
+            -- this client resolves SetAllPoints eagerly instead of tracking
+            -- the parent, which left the overlay misaligned once the scene
+            -- was re-anchored (gap on top/left, flush right/bottom).
+            local borderInset = 7
+            overlay:SetPoint("TOPLEFT", modelScene, "TOPLEFT", borderInset, -borderInset)
+            overlay:SetPoint("BOTTOMRIGHT", modelScene, "BOTTOMRIGHT", -borderInset, borderInset)
+            overlay:SetFrameLevel(modelScene:GetFrameLevel() + 5)
+            overlay:EnableMouse(true)
+            overlay:EnableMouseWheel(true)
+            overlay:SetScript("OnMouseDown", function(_, button)
+                modelScene:OnMouseDown(button)
+            end)
+            overlay:SetScript("OnMouseUp", function(_, button)
+                modelScene:OnMouseUp(button)
+            end)
+            overlay:SetScript("OnMouseWheel", function(_, delta)
+                modelScene:OnMouseWheel(delta)
+            end)
+            modelScene.overlay = overlay
+
+            -- Crop the backdrop from its centre to the scene's proportions so
+            -- the art is never stretched (UVs of the art inside the atlas).
+            local ART_L, ART_R, ART_T, ART_B = 0.5420, 0.9551, 0.3770, 0.9395
+            local ART_ASPECT = (ART_R - ART_L) / (ART_B - ART_T)
+            local function updateBackdropCrop()
+                local backdrop = modelScene.Backdrop
+                local w, h = backdrop:GetSize()
+                if not (w and h and w > 0 and h > 0) then return end
+                local l, r, t, b = ART_L, ART_R, ART_T, ART_B
+                local aspect = w / h
+                if aspect > ART_ASPECT then
+                    local keep = (b - t) * ART_ASPECT / aspect
+                    local mid = (t + b) / 2
+                    t, b = mid - keep / 2, mid + keep / 2
+                else
+                    local keep = (r - l) * aspect / ART_ASPECT
+                    local mid = (l + r) / 2
+                    l, r = mid - keep / 2, mid + keep / 2
+                end
+                backdrop:SetTexCoord(l, r, t, b)
+            end
+            modelScene:HookScript("OnSizeChanged", updateBackdropCrop)
+            updateBackdropCrop()
+            </OnLoad>
+        </Scripts>
+    </ModelScene>
+
+    <ModelScene
+        name="EpsilonEnsembles_DressingRoomCodeTemplate"
+        virtual="true"
+        inherits="EpsilonEnsembles_DressingRoomArtTemplate"
+    />
+
+</Ui>

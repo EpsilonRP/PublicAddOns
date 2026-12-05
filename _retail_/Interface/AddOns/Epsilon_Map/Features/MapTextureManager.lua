@@ -3405,14 +3405,26 @@ function MTM:OpenBackupsManager()
 		backupsFrame.TitleText:SetText("Backups Manager")
 
 		-- Create green TitleBG overlay (same as PinMixin.lua)
+		--[[
 		local titleBg = backupsFrame:CreateTexture(nil, "ARTWORK")
 		titleBg:SetPoint("TOPLEFT", backupsFrame.TitleBg)
 		titleBg:SetPoint("BOTTOMRIGHT", backupsFrame.TitleBg)
 		titleBg:SetColorTexture(0.184, 0.29, 0.0, 1)
+		--]]
 
-		EpsilonLib.Utils.Misc.AddDragBarToFrame(backupsFrame)
+		--EpsilonLib.Utils.Misc.AddDragBarToFrame(backupsFrame)
+		--NineSliceUtil.ApplyLayoutByName(backupsFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
 
-		NineSliceUtil.ApplyLayoutByName(backupsFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+		do
+			local self = backupsFrame
+			NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+			local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+			local titleText = "Backups Manager"
+			local titleDrag = true
+			EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)      -- Add the double button border to the top right of the frame.
+			EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+			self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+		end
 		EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(backupsFrame.Inset, backupsFrame.Inset.Bg)
 
 

@@ -182,13 +182,24 @@ EpsilonMap_SettingsMixin.OnLoad = function(self)
 	self.TitleText:SetText("Map Settings")
 	self:RegisterEvent("AREA_POIS_UPDATED")
 
+	--[[
 	-- Create green TitleBG overlay (same as PinMixin.lua)
 	local titleBg = self:CreateTexture(nil, "ARTWORK")
 	titleBg:SetPoint("TOPLEFT", self.TitleBg)
 	titleBg:SetPoint("BOTTOMRIGHT", self.TitleBg)
 	titleBg:SetColorTexture(0.184, 0.29, 0.0, 1)
 
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--]]
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+	local titleText = "Map Settings"
+	local titleDrag = false
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	--self:AdjustPointsOffset(4, 0)
+
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self.Inset, self.Inset.Bg)
 
 	self.boundaryHelpIcon = CreateFrame("Button", nil, self, "UIPanelInfoButton")
@@ -415,6 +426,7 @@ function EpsilonMap_CartographerSettingsMixin:OnLoad()
 	self.TitleText:SetText("Cartographer Settings")
 
 	-- Create green TitleBG overlay (same as PinMixin.lua)
+	--[[
 	local titleBg = self:CreateTexture(nil, "ARTWORK")
 	titleBg:SetPoint("TOPLEFT", self.TitleBg)
 	titleBg:SetPoint("BOTTOMRIGHT", self.TitleBg)
@@ -422,7 +434,17 @@ function EpsilonMap_CartographerSettingsMixin:OnLoad()
 
 	EpsilonLib.Utils.Misc.AddDragBarToFrame(self)
 
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--]]
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+	local titleText = "Cartographer Settings"
+	local titleDrag = true
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	self:AdjustPointsOffset(3, 0)
+
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self.Inset, self.Inset.Bg)
 end
 

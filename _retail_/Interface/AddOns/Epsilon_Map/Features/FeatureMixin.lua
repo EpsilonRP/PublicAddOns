@@ -441,7 +441,7 @@ function EpsilonMap_FeaturePickerMixin:InitCategoryScrollBox()
 	)
 
 	self.editInfo = CreateFrame("Button", nil, self, "UIPanelInfoButton")
-	self.editInfo:SetPoint("TOPRIGHT", EpsilonMapFeaturePicker, "TOPRIGHT", -100, -3)
+	self.editInfo:SetPoint("TOPRIGHT", EpsilonMapFeaturePicker, "TOPRIGHT", -100, 2)
 	self.editInfo:SetScale(UIParent:GetScale())
 	self.editInfo:SetIgnoreParentScale(true)
 	self.editInfo:SetScript("OnEnter", function(self)
@@ -558,7 +558,9 @@ end
 
 function EpsilonMap_FeaturePickerMixin:OnLoad()
 	ButtonFrameTemplate_HidePortrait(self)
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+
+	--[[
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self, self.Bg)
 
 	local titleBgColor = self:CreateTexture(nil, "BACKGROUND")
@@ -567,6 +569,12 @@ function EpsilonMap_FeaturePickerMixin:OnLoad()
 	titleBgColor:SetColorTexture(0.184, 0.29, 0.0, 1)
 
 	self.TitleText:SetText("Features");
+	--]]
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)  -- Add these button borders to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, "Features") -- Add the title bar to the frame
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)                    -- fix close button position
 
 	self.Inset:SetPoint("TOPLEFT", 4 + 20 + 18, -60)
 	self.Inset:SetPoint("BOTTOMRIGHT", -6, 4)

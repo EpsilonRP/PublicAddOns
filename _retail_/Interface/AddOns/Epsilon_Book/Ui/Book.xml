@@ -417,7 +417,7 @@
 				</Anchors>
 				<Layers>
 					<Layer level="BACKGROUND">
-						<Texture file="Interface\MailFrame\UI-MailFrameBG">
+						<Texture parentKey="Bg" file="Interface\MailFrame\UI-MailFrameBG">
 							<Size x="512" y="512"/>
 							<Anchors>
 								<Anchor point="TOPLEFT" x="7" y="-62"/>
@@ -1539,20 +1539,7 @@
 			</Button>
 		</Frames>
 		<Scripts>
-			<OnLoad>
-				ButtonFrameTemplate_HideButtonBar(self);
-
-				self:SetClampedToScreen( true )
-				self:RegisterForDrag( "LeftButton" )
-				self:SetScript( "OnDragStart", self.StartMoving )
-				self:SetScript( "OnDragStop", self.StopMovingOrSizing )
-
-				if self.NineSlice then
-					self.NineSlice:SetFrameLevel(1)
-				end
-
-				EpsilonBookCurrentPage:SetText( "1/1" );
-			</OnLoad>
+			<OnLoad function="EpsilonBookFrame_OnLoad"/>
 			<OnShow>
 				PlaySound(SOUNDKIT.IG_SPELLBOOK_OPEN);
 			</OnShow>

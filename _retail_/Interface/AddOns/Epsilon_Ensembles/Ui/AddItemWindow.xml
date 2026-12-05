@@ -1,0 +1,317 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+
+    <!--
+        Lookup result row: same look as the Aura Manager search preview
+        (EncounterJournal tile art, icon left, name, itemID right).
+        Click/hover scripts are set per-row in AddItemWindow.lua.
+    -->
+    <Button
+        name="EpsilonEnsembles_LookupResultTemplate"
+        enableMouse="true"
+        virtual="true"
+    >
+        <Size x="270" y="27" />
+        <Layers>
+            <Layer level="OVERLAY" textureSubLevel="3">
+                <Texture parentKey="selectedTexture" atlas="search-highlight" hidden="true">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" />
+                        <Anchor point="BOTTOMRIGHT" />
+                    </Anchors>
+                </Texture>
+            </Layer>
+            <Layer level="OVERLAY">
+                <Texture parentKey="icon">
+                    <Size x="21" y="21" />
+                    <Anchors>
+                        <Anchor point="LEFT" x="5" y="1" />
+                    </Anchors>
+                </Texture>
+                <FontString
+                    inherits="GameFontNormalSmall"
+                    justifyH="RIGHT"
+                    parentKey="itemID"
+                >
+                    <Size x="60" y="0" />
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-5" y="0" />
+                    </Anchors>
+                    <Color r="0.5" g="0.5" b="0.5" a="1" />
+                </FontString>
+                <FontString
+                    inherits="GameFontNormalSmall"
+                    justifyH="LEFT"
+                    parentKey="name"
+                >
+                    <Size x="190" y="0" />
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.icon" relativePoint="RIGHT" x="5" y="0" />
+                        <Anchor point="RIGHT" relativeKey="$parent.itemID" relativePoint="LEFT" x="-5" y="0" />
+                    </Anchors>
+                    <Color r="1" g="1" b="1" a="1" />
+                </FontString>
+            </Layer>
+        </Layers>
+        <NormalTexture
+            file="Interface\EncounterJournal\UI-EncounterJournalTextures_Tile"
+            horizTile="true"
+        >
+            <Size x="64" y="27" />
+            <TexCoords
+                left="0.00000000"
+                right="1.00000000"
+                top="0.16601563"
+                bottom="0.21875000"
+            />
+        </NormalTexture>
+        <PushedTexture
+            file="Interface\EncounterJournal\UI-EncounterJournalTextures_Tile"
+            horizTile="true"
+        >
+            <Size x="64" y="27" />
+            <TexCoords
+                left="0.00000000"
+                right="1.00000000"
+                top="0.16601563"
+                bottom="0.21875000"
+            />
+        </PushedTexture>
+    </Button>
+
+    <Frame
+        name="EpsilonEnsembles_AddItemFrame"
+        inherits="ButtonFrameTemplate"
+        hidden="true"
+        movable="true"
+        clampedToScreen="true"
+        enableMouse="true"
+        virtual="true"
+        mixin="EpsilonEnsemblesAddItemWindowMixin"
+    >
+    <Layers>
+        <Layer level="ARTWORK">
+            <FontString inherits="GameFontNormal" text="Add Item by ID">
+                <Anchors>
+                    <Anchor point="TOP" y="-30" />
+                </Anchors>
+                <Color r="1" g="1" b="1" a="1" />
+            </FontString>
+            <FontString inherits="GameFontNormal" parentKey="ItemName">
+                <Anchors>
+                    <Anchor point="TOP" y="-52" />
+                    <Anchor point="LEFT" x="50" />
+                    <Anchor point="RIGHT" x="-50" />
+                </Anchors>
+                <Color r="0.9" g="0.9" b="0.9" a="1" />
+            </FontString>
+            <FontString inherits="GameFontNormalSmall" parentKey="Message">
+                <Anchors>
+                    <Anchor point="TOP" y="-96" />
+                    <Anchor point="LEFT" x="50" />
+                    <Anchor point="RIGHT" x="-50" />
+                </Anchors>
+                <Color r="0.7" g="0.7" b="0.7" a="1" />
+            </FontString>
+        </Layer>
+    </Layers>
+    <Frames>
+        <EditBox
+                name="$parentItemId"
+                parentKey="ItemIdEditBox"
+                inherits="InputBoxTemplate"
+                autoFocus="false"
+            >
+            <!-- Search row (290 + 10 + 120 + 10 + 60 = 490) centred in the
+                 590px window: (590 - 490) / 2 = 50. The 530px results list
+                 sits at (590 - 530) / 2 = 30; its box adds 10px each side,
+                 leaving ~15px to the window border. -->
+            <Size x="290" y="24" />
+            <Anchors>
+                <Anchor point="TOP" y="-70" />
+                <Anchor point="LEFT" x="50" />
+            </Anchors>
+            <Scripts>
+                <OnEnterPressed>self:GetParent():OnFind()</OnEnterPressed>
+                <OnEscapePressed function="EditBox_ClearFocus" />
+            </Scripts>
+        </EditBox>
+        <Button
+                name="$parentModeButton"
+                parentKey="ModeButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                text="Item"
+        >
+            <Size x="120" y="24" />
+            <Anchors>
+                <Anchor point="LEFT" relativeKey="$parent.ItemIdEditBox" relativePoint="RIGHT" x="10" />
+            </Anchors>
+            <Scripts>
+                <OnClick>self:GetParent():OnModeClick()</OnClick>
+            </Scripts>
+        </Button>
+        <Button
+                name="$parentFindButton"
+                parentKey="FindButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                text="Find"
+        >
+            <Size x="60" y="24" />
+            <Anchors>
+                <Anchor point="LEFT" relativeKey="$parent.ModeButton" relativePoint="RIGHT" x="10" />
+            </Anchors>
+            <Scripts>
+                <OnClick>self:GetParent():OnFind()</OnClick>
+            </Scripts>
+        </Button>
+        <!--
+            Name-search dropdown below the ID input: border art copied from
+            the Aura Manager search preview, rows scroll (5 visible).
+        -->
+        <Frame
+                name="$parentLookupDropdown"
+                parentKey="LookupDropdown"
+                hidden="true"
+                frameStrata="FULLSCREEN_DIALOG"
+            >
+            <Size x="290" y="135" />
+            <Anchors>
+                <Anchor point="TOPLEFT" relativeKey="$parent.ItemIdEditBox" relativePoint="BOTTOMLEFT" y="-2" />
+            </Anchors>
+            <Layers>
+                <Layer level="ARTWORK">
+                    <Texture parentKey="botLeftCorner" inherits="UI-Frame-BotCornerLeft">
+                        <Anchors>
+                            <Anchor point="LEFT" x="-7" y="0" />
+                            <Anchor point="BOTTOM" x="0" y="-5" />
+                        </Anchors>
+                    </Texture>
+                    <Texture parentKey="botRightCorner" inherits="UI-Frame-BotCornerRight">
+                        <Anchors>
+                            <Anchor point="BOTTOM" x="0" y="-5" />
+                            <Anchor point="RIGHT" x="4" y="0" />
+                        </Anchors>
+                    </Texture>
+                    <Texture parentKey="bottomBorder" inherits="_UI-Frame-Bot">
+                        <Anchors>
+                            <Anchor point="BOTTOMLEFT" relativeKey="$parent.botLeftCorner" relativePoint="BOTTOMRIGHT" y="0" />
+                            <Anchor point="BOTTOMRIGHT" relativeKey="$parent.botRightCorner" relativePoint="BOTTOMLEFT" y="0" />
+                        </Anchors>
+                    </Texture>
+                    <Texture parentKey="leftBorder" inherits="!UI-Frame-LeftTile">
+                        <Anchors>
+                            <Anchor point="TOP" x="0" y="1" />
+                            <Anchor point="BOTTOMLEFT" relativeKey="$parent.botLeftCorner" relativePoint="TOPLEFT" />
+                        </Anchors>
+                    </Texture>
+                    <Texture parentKey="rightBorder" inherits="!UI-Frame-RightTile">
+                        <Anchors>
+                            <Anchor point="TOP" x="0" y="1" />
+                            <Anchor point="BOTTOMRIGHT" relativeKey="$parent.botRightCorner" relativePoint="TOPRIGHT" x="1" y="0" />
+                        </Anchors>
+                    </Texture>
+                    <Texture parentKey="topBorder" inherits="_UI-Frame-Bot">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativePoint="TOPLEFT" x="-2" y="3" />
+                            <Anchor point="BOTTOMRIGHT" relativePoint="TOPRIGHT" x="2" y="-3" />
+                        </Anchors>
+                    </Texture>
+                    <!-- Black background strip under the scrollbar. -->
+                    <Texture parentKey="scrollTrackBg">
+                        <Anchors>
+                            <Anchor point="TOPRIGHT" x="-2" y="-2" />
+                            <Anchor point="BOTTOMRIGHT" x="-2" y="2" />
+                        </Anchors>
+                        <Size x="16" y="0" />
+                        <Color r="0" g="0" b="0" a="1" />
+                    </Texture>
+                </Layer>
+            </Layers>
+            <Frames>
+                <ScrollFrame
+                        name="$parentScroll"
+                        parentKey="scrollFrame"
+                        inherits="UIPanelScrollFrameTemplate"
+                    >
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="2" y="-2" />
+                        <Anchor point="BOTTOMRIGHT" x="-18" y="2" />
+                    </Anchors>
+                    <ScrollChild>
+                        <Frame name="$parentChild">
+                            <Size x="270" y="0" />
+                        </Frame>
+                    </ScrollChild>
+                </ScrollFrame>
+            </Frames>
+            <Scripts>
+                <OnLoad>
+                    self:EnableMouseWheel(true)
+                </OnLoad>
+                <OnMouseWheel>
+                    self:GetParent():GetParent():ScrollLookupDropdown(arg1)
+                </OnMouseWheel>
+            </Scripts>
+        </Frame>
+        <!-- Wheel shield: the border/scroll-track textures overhang the
+            dropdown frame's rect, and wheel events over those strips fall
+            through to whatever sits underneath (e.g. the result list). This
+            sibling covers the overhang and forwards the events; it is not
+            mouse-enabled, so clicks are not stolen from scroll rows. -->
+        <Frame name="$parentWheelShield" parentKey="WheelShield" hidden="true">
+            <Anchors>
+                <Anchor point="TOPLEFT" relativeKey="$parent.LookupDropdown" relativePoint="TOPLEFT" x="-8" y="4" />
+                <Anchor point="BOTTOMRIGHT" relativeKey="$parent.LookupDropdown" relativePoint="BOTTOMRIGHT" x="8" y="-6" />
+            </Anchors>
+            <Scripts>
+                <OnLoad>
+                    self:EnableMouseWheel(true)
+                </OnLoad>
+                <OnMouseWheel>
+                    self:GetParent():ScrollLookupDropdown(arg1)
+                </OnMouseWheel>
+            </Scripts>
+        </Frame>
+        <Frame
+                name="$parentResultList"
+                parentKey="ResultList"
+                inherits="EpsiLib_ScrollListTemplate"
+            >
+            <Size x="530" y="210" />
+            <Anchors>
+                <Anchor point="TOP" y="-131" />
+                <Anchor point="LEFT" x="30" />
+            </Anchors>
+        </Frame>
+        <Button
+                name="$parentCloseWindowButton"
+                parentKey="CloseWindowButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                text="Close"
+            >
+            <Anchors>
+                <Anchor point="BOTTOM" x="0" y="15" />
+            </Anchors>
+            <Scripts>
+                <OnClick>self:GetParent():OnClose()</OnClick>
+            </Scripts>
+        </Button>
+    </Frames>
+
+    <Scripts>
+        <OnLoad method="OnLoad"/>
+        <OnShow method="OnShow"/>
+        <OnHide method="OnHide"/>
+        <OnDragStart>
+            self:StartMoving()
+        </OnDragStart>
+        <OnDragStop>
+            self:StopMovingOrSizing()
+        </OnDragStop>
+    </Scripts>
+    </Frame>
+</Ui>

@@ -4,5 +4,6 @@
 
 	<Script file="init.lua"/>
 	<Script file="Phase.lua"/>
+	<Script file="Ensembles.lua"/>
 
 </Ui>

@@ -13,6 +13,7 @@ local sysMsg = Utils.sysMsg
 
 local ContrastColor = Colors.ORANGE_GOLD
 local OM_DARK_RED = Colors.OM_DARK_RED
+local OM_DARK_RED_TITLE = CreateColorFromHexString("FF4F1818")
 
 local AceGUI = LibStub("AceGUI-3.0")
 
@@ -105,7 +106,16 @@ end
 
 f.UpdateSize = f.ResizeToFitChildren -- Alias
 
-NineSliceUtil.ApplyLayoutByName(f.NineSlice, "EpsilonGoldBorderFrameDoubleButtonTemplateNoPortrait")
+--NineSliceUtil.ApplyLayoutByName(f.NineSlice, "EpsilonGoldBorderFrameDoubleButtonTemplateNoPortrait")
+NineSliceUtil.ApplyLayoutByName(f.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+EpsilonLib.Utils.NineSlice.CropNineSliceCorners(f.NineSlice, 0.75, true)
+
+EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(f.NineSlice, 2, 24)                  -- Add the double button border to the top right of the frame.
+EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(f, OM_DARK_RED_TITLE, "Building Tools") -- Add the title bar to the frame, with a drag bar.
+f.CloseButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", 4, 9)
+f.TitleText:SetPoint("LEFT", 30, 0)                                                           -- Fix title text position with no portrait
+f.TitleBgColor:SetAlpha(0.75)
+
 
 -- Resizer
 local resizeDragger = CreateFrame("BUTTON", nil, f)
@@ -160,14 +170,16 @@ end)
 f.ResizeDragger = resizeDragger
 
 -- Create Title Bar Color & Modify Title Area
+--[[
 local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
 titleBgColor:SetPoint("TOPLEFT", f.TitleBg, 0, 1)
 titleBgColor:SetPoint("BOTTOMRIGHT", f.TitleBg, -20, 0)
-titleBgColor:SetColorTexture(CreateColorFromHexString("FF4F1818"):GetRGBA())
+titleBgColor:SetColorTexture(OM_DARK_RED_TITLE:GetRGBA())
 f.TitleBgColor = titleBgColor
 
 f.TitleText:SetText("Building Tools")
 f.TitleText:SetPoint("LEFT", 15, 0) -- Fix title text position with no portrait
+--]]
 
 local settingsButton = CreateFrame("Button", nil, f, "SquareIconButtonTemplate")
 f.SettingsButton = settingsButton
@@ -1670,7 +1682,7 @@ addTooltipHandlers(openGobHistoryButton, true)
 local openObjectInfoPanelButton = CreateFrame("Button", nil, objectSpawnInfoControls)
 objectSpawnInfoControls.OpenObjInfoPanelButton = ChainWrap(openObjectInfoPanelButton)
 	:SetSize(28, 28)
-	:SetPoint("TOPLEFT", 2, 49)
+	:SetPoint("TOPLEFT", 2, 49 + 4)
 	:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	:SetScript("OnClick", function(self, button)
 		if button == "LeftButton" then

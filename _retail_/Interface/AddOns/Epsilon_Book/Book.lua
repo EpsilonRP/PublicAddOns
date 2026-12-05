@@ -1664,6 +1664,29 @@ function EpsilonBookLibrary_Update()
 	end
 end
 
+function EpsilonBookFrame_OnLoad(self)
+	ButtonFrameTemplate_HideButtonBar(self);
+
+	self:SetClampedToScreen(true)
+	self:RegisterForDrag("LeftButton")
+	self:SetScript("OnDragStart", self.StartMoving)
+	self:SetScript("OnDragStop", self.StopMovingOrSizing)
+
+	if self.NineSlice then
+		self.NineSlice:SetFrameLevel(1)
+	end
+
+	EpsilonBookCurrentPage:SetText("1/1");
+
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24) -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, nil, "Book Library") -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	self.TitleText:SetPoint("TOP", self, "TOP", 0, -2)
+
+	--EpsilonBookLibraryFrame.Bg:SetTexture(addon_path .. "/Texture/Backdrop/QuestBackgroundEpsilonPaperEngraved")
+end
+
 function EpsilonBookFrame_Show(bookID, data, canEdit, isAttached)
 	if not bookID or not data or not data.title or not data.material or not data.pages or not data.fontFamily or not data.fontSize then
 		return

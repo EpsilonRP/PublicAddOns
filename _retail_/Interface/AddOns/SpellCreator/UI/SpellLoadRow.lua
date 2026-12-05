@@ -462,6 +462,10 @@ local function createPrivateIconButton(row)
 	return privateIconButton
 end
 
+local function cropByPixelCount(cropBy, fullSize, invert)
+	return invert and (1 - (cropBy / fullSize)) or (cropBy / fullSize)
+end
+
 ---@param parent Frame
 ---@param rowNum integer
 local function createRow(parent, rowNum)
@@ -480,7 +484,8 @@ local function createRow(parent, rowNum)
 	thisRow.Background:SetPoint("TOPLEFT", -3, 0)
 	thisRow.Background:SetPoint("BOTTOMRIGHT", 0, 0)
 	thisRow.Background:SetTexture(load_row_background)
-	thisRow.Background:SetTexCoord(0.0625, 1 - 0.066, 0.125, 1 - 0.15)
+	--thisRow.Background:SetTexCoord(0.0625, 1 - 0.066, 0.125, 1 - 0.15)
+	thisRow.Background:SetTexCoord(0, 1, cropByPixelCount(5, 64), 1 - cropByPixelCount(5, 64))
 
 	thisRow:SetCheckedTexture("Interface\\AddOns\\SpellCreator\\assets\\l_row_selected")
 	thisRow.CheckedTexture = thisRow:GetCheckedTexture()

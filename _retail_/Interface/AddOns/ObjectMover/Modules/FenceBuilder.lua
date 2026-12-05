@@ -31,6 +31,11 @@ local function normalizeDegrees(deg)
 	return deg
 end
 
+local function distanceBetweenXYCoords(a, b)
+	local dx, dy = b.x - a.x, b.y - a.y
+	return math.sqrt(dx * dx + dy * dy)
+end
+
 --#endregion
 
 --#region Point Capture
@@ -77,6 +82,10 @@ local function clearPoints()
 	refreshPointsLabel()
 end
 
+local function startAutoPoints()
+
+end
+
 --#endregion
 
 --#region Build
@@ -103,6 +112,211 @@ local buildConfig = {
 	rollOffset = "0",
 	cornerAngle = "35",
 }
+
+--#region Preset Library
+
+local DEFAULT_CONFIG = CopyTable(buildConfig)
+
+---@type table<string, table> key = widget, filled in by buildWindow so loaded presets can refresh the UI
+local configWidgets = {}
+local selectedPreset ---@type string?
+local presetDropdown ---@type table? AceGUI Dropdown widget
+
+---@return table<string, table>
+local function getPresets()
+	OPMasterTable.FencePresets = OPMasterTable.FencePresets or {}
+	return OPMasterTable.FencePresets
+end
+
+local function sortedPresetNames()
+	local names = {}
+	for name in pairs(getPresets()) do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b) return a:lower() < b:lower() end)
+	return names
+end
+
+local function refreshPresetDropdown()
+	if not presetDropdown then return end
+	local list, order = {}, sortedPresetNames()
+	for _, name in ipairs(order) do
+		list[name] = name
+	end
+	presetDropdown:SetList(list, order)
+	if selectedPreset and not list[selectedPreset] then selectedPreset = nil end
+	presetDropdown:SetValue(selectedPreset)
+	presetDropdown:SetText(selectedPreset or (#order == 0 and "|cff888888No presets saved|r" or "|cff888888Select a preset...|r"))
+end
+
+local function refreshConfigWidgets()
+	for key, widget in pairs(configWidgets) do
+		local value = buildConfig[key]
+		if widget.type == "CheckBox" or widget.type == "Dropdown" then
+			widget:SetValue(value)
+		else
+			widget:SetText(value)
+		end
+	end
+end
+
+local function loadPreset(name)
+	local preset = getPresets()[name]
+	if not preset then return end
+	-- Keys missing from an older preset fall back to defaults, so new settings don't inherit leftovers.
+	for key, default in pairs(DEFAULT_CONFIG) do
+		if preset[key] ~= nil then
+			buildConfig[key] = preset[key]
+		else
+			buildConfig[key] = default
+		end
+	end
+	selectedPreset = name
+	refreshConfigWidgets()
+	refreshPresetDropdown()
+	sysMsg(("Fence preset loaded: |cffFFD700%s|r"):format(name))
+end
+
+---Stores a config under a name, asking before overwriting an existing preset.
+---@param name string
+---@param config table
+---@param verb? string word used in the confirmation chat message (default "saved")
+---@param onSaved? fun(name: string) called once it's actually stored (after any overwrite confirmation)
+local function storePreset(name, config, verb, onSaved)
+	name = strtrim(name or "")
+	if name == "" then return end
+	local function doSave()
+		getPresets()[name] = CopyTable(config)
+		selectedPreset = name
+		refreshPresetDropdown()
+		sysMsg(("Fence preset %s: |cffFFD700%s|r"):format(verb or "saved", name))
+		if onSaved then onSaved(name) end
+	end
+	if getPresets()[name] then
+		-- Deferred: we're usually inside another popup's OnAccept, which hides its frame right after (could be this one).
+		C_Timer.After(0, function()
+			EpsilonLib.Utils.GenericDialogs.CustomConfirmation({
+				text = ("Overwrite fence preset '%s'?"):format(name),
+				acceptText = "Overwrite",
+				showAlert = true,
+				callback = doSave,
+			})
+		end)
+	else
+		doSave()
+	end
+end
+
+local function promptSavePreset()
+	EpsilonLib.Utils.GenericDialogs.CustomInput({
+		text = "Save current fence settings as preset:",
+		acceptText = SAVE,
+		maxLetters = 48,
+		inputText = selectedPreset,
+		callback = function(name) storePreset(name, buildConfig) end,
+	})
+end
+
+local EXPORT_PREFIX = "!FENCE1!"
+
+---Keeps only known settings whose type matches the default, so a bad/hand-edited string can't inject junk.
+---@param raw table
+---@return table
+local function sanitizeConfig(raw)
+	local clean = {}
+	for key, default in pairs(DEFAULT_CONFIG) do
+		local v = raw[key]
+		if type(default) == "string" and type(v) == "number" then v = tostring(v) end
+		if type(v) == type(default) then
+			clean[key] = v
+		end
+	end
+	if clean.slopeAxis ~= "pitch" and clean.slopeAxis ~= "roll" then clean.slopeAxis = nil end
+	return clean
+end
+
+local function encodePreset(name, config)
+	local LibSerialize, LibDeflate = LibStub("LibSerialize"), LibStub("LibDeflate")
+	local serialized = LibSerialize:Serialize({ name = name, config = config })
+	return EXPORT_PREFIX .. LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(serialized))
+end
+
+---@return string? name, table? config, string? err
+local function decodePreset(text)
+	text = (text or ""):gsub("%s", "")
+	if text:sub(1, #EXPORT_PREFIX) ~= EXPORT_PREFIX then
+		return nil, nil, "This isn't a Fence Builder preset string."
+	end
+	local LibSerialize, LibDeflate = LibStub("LibSerialize"), LibStub("LibDeflate")
+	local compressed = LibDeflate:DecodeForPrint(text:sub(#EXPORT_PREFIX + 1))
+	local serialized = compressed and LibDeflate:DecompressDeflate(compressed)
+	if not serialized then
+		return nil, nil, "Preset string is corrupted or incomplete."
+	end
+	local ok, data = LibSerialize:Deserialize(serialized)
+	if not ok or type(data) ~= "table" or type(data.config) ~= "table" then
+		return nil, nil, "Preset string is corrupted or incomplete."
+	end
+	local name = type(data.name) == "string" and strtrim(data.name):sub(1, 48) or ""
+	return name, sanitizeConfig(data.config)
+end
+
+local function exportPreset()
+	local name, config = selectedPreset, selectedPreset and getPresets()[selectedPreset]
+	if not config then
+		-- No preset selected: export what's currently in the window.
+		name, config = "Fence preset", buildConfig
+	end
+	EpsilonLib.Utils.GenericDialogs.CopyMultiLine(encodePreset(name, config))
+end
+
+local function promptImportPreset()
+	EpsilonLib.Utils.GenericDialogs.CustomMultiLineInput({
+		text = "Paste a Fence Builder preset string:",
+		acceptText = "Import",
+		editBoxWidth = 340,
+		callback = function(text)
+			local name, config, err = decodePreset(text)
+			if not config then
+				sysMsg(err)
+				return
+			end
+			-- Let the user confirm/rename before it lands in the library (deferred out of this popup's OnAccept).
+			C_Timer.After(0, function()
+				EpsilonLib.Utils.GenericDialogs.CustomInput({
+					text = "Import preset as:",
+					acceptText = "Import",
+					maxLetters = 48,
+					inputText = (name ~= "" and name) or "Imported preset",
+					callback = function(finalName)
+						storePreset(finalName, config, "imported", loadPreset)
+					end,
+				})
+			end)
+		end,
+	})
+end
+
+local function promptDeletePreset()
+	local name = selectedPreset
+	if not name or not getPresets()[name] then
+		sysMsg("Select a preset to delete first.")
+		return
+	end
+	EpsilonLib.Utils.GenericDialogs.CustomConfirmation({
+		text = ("Delete fence preset '%s'?"):format(name),
+		acceptText = DELETE,
+		showAlert = true,
+		callback = function()
+			getPresets()[name] = nil
+			if selectedPreset == name then selectedPreset = nil end
+			refreshPresetDropdown()
+			sysMsg(("Fence preset deleted: |cffFFD700%s|r"):format(name))
+		end,
+	})
+end
+
+--#endregion
 
 local function spawnCommandFor(scale, p)
 	return ("gobject spawn %d scale %s posx %.3f posy %.3f posz %.3f pitch %.3f roll %.3f face north turn %.3f")
@@ -196,8 +410,14 @@ local function buildFence()
 		if dist >= 0.05 then
 			local dir = { x = dx / dist, y = dy / dist }
 			table.insert(legs, {
-				a = a, b = b, dx = dx, dy = dy, dz = dz, length = dist,
-				aTangent = tangents[ia] or dir, bTangent = tangents[ib] or dir,
+				a = a,
+				b = b,
+				dx = dx,
+				dy = dy,
+				dz = dz,
+				length = dist,
+				aTangent = tangents[ia] or dir,
+				bTangent = tangents[ib] or dir,
 				pitchDeg = math.deg(math.atan2(dz, dist)),
 			})
 		end
@@ -316,7 +536,8 @@ local function buildFence()
 			table.insert(joints, {
 				x = cursor.x + tx * (segLength - overlap / 2) * horizontalFactor,
 				y = cursor.y + ty * (segLength - overlap / 2) * horizontalFactor,
-				z = z, turn = turnDeg,
+				z = z,
+				turn = turnDeg,
 			})
 		end
 
@@ -333,7 +554,8 @@ local function buildFence()
 				entry = endPostEntry,
 				x = firstEdge.x + firstTangent.x * postOverlap * firstHFactor,
 				y = firstEdge.y + firstTangent.y * postOverlap * firstHFactor,
-				z = firstEdge.z, turn = placements[1].turn,
+				z = firstEdge.z,
+				turn = placements[1].turn,
 			})
 		end
 		if buildConfig.capEnd then
@@ -341,7 +563,8 @@ local function buildFence()
 				entry = endPostEntry,
 				x = lastEdge.x - lastTangent.x * postOverlap * lastHFactor,
 				y = lastEdge.y - lastTangent.y * postOverlap * lastHFactor,
-				z = lastEdge.z, turn = lastEdge.turn,
+				z = lastEdge.z,
+				turn = lastEdge.turn,
 			})
 		end
 	end
@@ -419,17 +642,74 @@ local function buildWindow()
 	local f = AceGUI:Create("Window")
 	f:SetTitle("Fence Builder")
 	f:SetLayout("Flow")
-	f:SetWidth(300)
-	f:SetHeight(770)
+	f:SetWidth(560)
+	f:SetHeight(560)
 	f:EnableResize(false)
 	f:SetCallback("OnClose", function(widget) widget:Hide() end)
+
+	presetDropdown = AceGUI:Create("Dropdown")
+	presetDropdown:SetLabel("Preset Library")
+	presetDropdown:SetFullWidth(true)
+	presetDropdown:SetCallback("OnValueChanged", function(widget, event, value) loadPreset(value) end)
+	f:AddChild(presetDropdown)
+	EpsilonLib.Utils.Tooltip.SetAce(presetDropdown, "Preset Library", "Pick a saved preset to load all its settings below. Marked points are not affected.", ttOpts)
+
+	local savePresetBtn = AceGUI:Create("Button")
+	savePresetBtn:SetText("Save")
+	savePresetBtn:SetRelativeWidth(0.25)
+	savePresetBtn:SetCallback("OnClick", promptSavePreset)
+	f:AddChild(savePresetBtn)
+	EpsilonLib.Utils.Tooltip.SetAce(savePresetBtn, "Save Preset", "Saves every setting below (object IDs, lengths, offsets, checkboxes) under a name. Shared across all your characters.", ttOpts)
+
+	local deletePresetBtn = AceGUI:Create("Button")
+	deletePresetBtn:SetText("Delete")
+	deletePresetBtn:SetRelativeWidth(0.25)
+	deletePresetBtn:SetCallback("OnClick", promptDeletePreset)
+	f:AddChild(deletePresetBtn)
+	EpsilonLib.Utils.Tooltip.SetAce(deletePresetBtn, "Delete Preset", "Deletes the currently selected preset.", ttOpts)
+
+	local exportPresetBtn = AceGUI:Create("Button")
+	exportPresetBtn:SetText("Export")
+	exportPresetBtn:SetRelativeWidth(0.25)
+	exportPresetBtn:SetCallback("OnClick", exportPreset)
+	f:AddChild(exportPresetBtn)
+	EpsilonLib.Utils.Tooltip.SetAce(exportPresetBtn, "Export Preset", "Gives you a text string of the selected preset (or of the current settings if none is selected) to share with other players.", ttOpts)
+
+	local importPresetBtn = AceGUI:Create("Button")
+	importPresetBtn:SetText("Import")
+	importPresetBtn:SetRelativeWidth(0.25)
+	importPresetBtn:SetCallback("OnClick", promptImportPreset)
+	f:AddChild(importPresetBtn)
+	EpsilonLib.Utils.Tooltip.SetAce(importPresetBtn, "Import Preset", "Paste a preset string from another player to add it to your library.", ttOpts)
+
+	local presetSpacer = AceGUI:Create("Heading")
+	presetSpacer:SetFullWidth(true)
+	f:AddChild(presetSpacer)
+
+	refreshPresetDropdown()
+
+	-- Two columns: path/segment settings on the left, slope & posts on the right.
+	local columns = AceGUI:Create("SimpleGroup")
+	columns:SetLayout("Flow")
+	columns:SetFullWidth(true)
+	f:AddChild(columns)
+
+	local leftCol = AceGUI:Create("SimpleGroup")
+	leftCol:SetLayout("Flow")
+	leftCol:SetRelativeWidth(0.5)
+	columns:AddChild(leftCol)
+
+	local rightCol = AceGUI:Create("SimpleGroup")
+	rightCol:SetLayout("Flow")
+	rightCol:SetRelativeWidth(0.5)
+	columns:AddChild(rightCol)
 
 	local entryBox = AceGUI:Create("MAW-Editbox")
 	entryBox:SetLabel("Fence Segment Object ID")
 	entryBox:SetText(buildConfig.entry)
 	entryBox:SetFullWidth(true)
 	entryBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.entry = text end)
-	f:AddChild(entryBox)
+	leftCol:AddChild(entryBox)
 	EpsilonLib.Utils.Tooltip.SetAce(entryBox, "Fence Segment Object ID", "The GameObject Entry ID to spawn for each fence/barrier piece.", ttOpts)
 
 	local segLenBox = AceGUI:Create("MAW-Editbox")
@@ -437,15 +717,108 @@ local function buildWindow()
 	segLenBox:SetText(buildConfig.segLength)
 	segLenBox:SetFullWidth(true)
 	segLenBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.segLength = text end)
-	f:AddChild(segLenBox)
+	leftCol:AddChild(segLenBox)
 	EpsilonLib.Utils.Tooltip.SetAce(segLenBox, "Segment Length", "The real length (in yards) of one fence piece. Pieces are chained end-to-end using this length.", ttOpts)
+
+	-- AceGUI's SetText doesn't fire OnTextChanged, so update the config ourselves or Build would use the old length.
+	local function setSegLength(value)
+		buildConfig.segLength = tostring(value)
+		segLenBox:SetText(buildConfig.segLength)
+	end
+
+	-- AceGUI buttons inset their text 15px per side, which leaves nothing for a 24px button: center it instead.
+	-- Buttons are pooled, so put the default anchors back when this one is released.
+	local function makeTinyButton(btn)
+		btn.text:ClearAllPoints()
+		btn.text:SetPoint("CENTER", 0, 0)
+		btn:SetCallback("OnRelease", function(widget)
+			widget.text:ClearAllPoints()
+			widget.text:SetPoint("TOPLEFT", 15, -1)
+			widget.text:SetPoint("BOTTOMRIGHT", -15, 1)
+		end)
+	end
+
+	local autoSegLengthZButton = AceGUI:Create("Button")
+	autoSegLengthZButton:SetText("Z")
+	autoSegLengthZButton:SetWidth(24)
+	autoSegLengthZButton:SetHeight(20)
+	makeTinyButton(autoSegLengthZButton)
+	autoSegLengthZButton.frame:SetPoint("TOPRIGHT", segLenBox.frame, "TOPRIGHT", 0, 1)
+	autoSegLengthZButton.frame:SetParent(segLenBox.frame)
+	autoSegLengthZButton.frame:SetFrameStrata(segLenBox.frame:GetFrameStrata())
+	autoSegLengthZButton.frame:SetFrameLevel(segLenBox.frame:GetFrameLevel() + 1)
+	autoSegLengthZButton.frame:Show()
+	autoSegLengthZButton:SetCallback("OnClick", function()
+		local object = EpsilonLib.GameObject:GetSelected()
+		if not object then
+			sysMsg("No object selected. Select an object first.")
+			return
+		end
+		if object.isGroup then return end
+		local size = object:GetSize(
+			function(size)
+				setSegLength(size.z)
+			end
+		)
+	end)
+	EpsilonLib.Utils.Tooltip.SetAce(autoSegLengthZButton, "Get Length from Selected Object (Z)", "Automatically grab the Z-axis length from the currently selected object (may not be the same object you have specified above - spawn & select the object first!).", ttOpts)
+
+	local autoSegLengthYButton = AceGUI:Create("Button")
+	autoSegLengthYButton:SetText("Y")
+	autoSegLengthYButton:SetWidth(24)
+	autoSegLengthYButton:SetHeight(20)
+	makeTinyButton(autoSegLengthYButton)
+	autoSegLengthYButton.frame:SetPoint("TOPRIGHT", autoSegLengthZButton.frame, "TOPLEFT", 0, 0)
+	autoSegLengthYButton.frame:SetParent(segLenBox.frame)
+	autoSegLengthYButton.frame:SetFrameStrata(segLenBox.frame:GetFrameStrata())
+	autoSegLengthYButton.frame:SetFrameLevel(segLenBox.frame:GetFrameLevel() + 1)
+	autoSegLengthYButton.frame:Show()
+	autoSegLengthYButton:SetCallback("OnClick", function()
+		local object = EpsilonLib.GameObject:GetSelected()
+		if not object then
+			sysMsg("No object selected. Select an object first.")
+			return
+		end
+		if object.isGroup then return end
+		local size = object:GetSize(
+			function(size)
+				setSegLength(size.y)
+			end
+		)
+	end)
+	EpsilonLib.Utils.Tooltip.SetAce(autoSegLengthYButton, "Get Length from Selected Object (Y)", "Automatically grab the Y-axis length from the currently selected object (may not be the same object you have specified above - spawn & select the object first!).", ttOpts)
+
+	local autoSegLengthXButton = AceGUI:Create("Button")
+	autoSegLengthXButton:SetText("X")
+	autoSegLengthXButton:SetWidth(24)
+	autoSegLengthXButton:SetHeight(20)
+	makeTinyButton(autoSegLengthXButton)
+	autoSegLengthXButton.frame:SetPoint("TOPRIGHT", autoSegLengthYButton.frame, "TOPLEFT", 0, 0)
+	autoSegLengthXButton.frame:SetParent(segLenBox.frame)
+	autoSegLengthXButton.frame:SetFrameStrata(segLenBox.frame:GetFrameStrata())
+	autoSegLengthXButton.frame:SetFrameLevel(segLenBox.frame:GetFrameLevel() + 1)
+	autoSegLengthXButton.frame:Show()
+	autoSegLengthXButton:SetCallback("OnClick", function()
+		local object = EpsilonLib.GameObject:GetSelected()
+		if not object then
+			sysMsg("No object selected. Select an object first.")
+			return
+		end
+		if object.isGroup then return end
+		local size = object:GetSize(
+			function(size)
+				setSegLength(size.x)
+			end
+		)
+	end)
+	EpsilonLib.Utils.Tooltip.SetAce(autoSegLengthXButton, "Get Length from Selected Object (X)", "Automatically grab the X-axis length from the currently selected object (may not be the same object you have specified above - spawn & select the object first!).", ttOpts)
 
 	local cornerAngleBox = AceGUI:Create("MAW-Editbox")
 	cornerAngleBox:SetLabel("Corner Smoothing (deg)")
 	cornerAngleBox:SetText(buildConfig.cornerAngle)
 	cornerAngleBox:SetFullWidth(true)
 	cornerAngleBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.cornerAngle = text end)
-	f:AddChild(cornerAngleBox)
+	leftCol:AddChild(cornerAngleBox)
 	EpsilonLib.Utils.Tooltip.SetAce(cornerAngleBox, "Corner Smoothing", "Turns sharper than this get smoothed into a curve; gentler ones stay crisp. Lower it (or set 0) if you're marking points densely and the path looks over-smoothed.", ttOpts)
 
 	local overlapBox = AceGUI:Create("MAW-Editbox")
@@ -453,7 +826,7 @@ local function buildWindow()
 	overlapBox:SetText(buildConfig.overlap)
 	overlapBox:SetRelativeWidth(0.48)
 	overlapBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.overlap = text end)
-	f:AddChild(overlapBox)
+	leftCol:AddChild(overlapBox)
 	EpsilonLib.Utils.Tooltip.SetAce(overlapBox, "Overlap", "How far each piece sinks into the next at the joint. A small amount (0.1-0.3) hides seam gaps. 0 = pieces touch edge-to-edge.", ttOpts)
 
 	local scaleBox = AceGUI:Create("MAW-Editbox")
@@ -461,7 +834,7 @@ local function buildWindow()
 	scaleBox:SetText(buildConfig.scale)
 	scaleBox:SetRelativeWidth(0.48)
 	scaleBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.scale = text end)
-	f:AddChild(scaleBox)
+	leftCol:AddChild(scaleBox)
 	EpsilonLib.Utils.Tooltip.SetAce(scaleBox, "Scale", "Size multiplier applied to every piece. 1 = normal size.", ttOpts)
 
 	local turnBox = AceGUI:Create("MAW-Editbox")
@@ -469,7 +842,7 @@ local function buildWindow()
 	turnBox:SetText(buildConfig.turnOffset)
 	turnBox:SetRelativeWidth(0.48)
 	turnBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.turnOffset = text end)
-	f:AddChild(turnBox)
+	leftCol:AddChild(turnBox)
 	EpsilonLib.Utils.Tooltip.SetAce(turnBox, "Turn Offset", "Corrects the model's own 'forward' direction. If a test piece faces sideways or backwards, try 90, -90 or 180.", ttOpts)
 
 	local sinkDepthBox = AceGUI:Create("MAW-Editbox")
@@ -477,7 +850,7 @@ local function buildWindow()
 	sinkDepthBox:SetText(buildConfig.sinkDepth)
 	sinkDepthBox:SetRelativeWidth(0.48)
 	sinkDepthBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.sinkDepth = text end)
-	f:AddChild(sinkDepthBox)
+	leftCol:AddChild(sinkDepthBox)
 	EpsilonLib.Utils.Tooltip.SetAce(sinkDepthBox, "Sink Into Ground", "Pushes every piece down by this much (yards), so small height errors bury the base instead of leaving a gap. Too much and pieces clip visibly.", ttOpts)
 
 	local centerPivotCheck = AceGUI:Create("CheckBox")
@@ -485,7 +858,7 @@ local function buildWindow()
 	centerPivotCheck:SetValue(buildConfig.centerPivot)
 	centerPivotCheck:SetFullWidth(true)
 	centerPivotCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.centerPivot = value end)
-	f:AddChild(centerPivotCheck)
+	leftCol:AddChild(centerPivotCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(centerPivotCheck, "Center Pivot", "Most fence pieces are modeled around their center. Untick this if your object's pivot point is at one end instead, and pieces look shifted.", ttOpts)
 
 	local loopCheck = AceGUI:Create("CheckBox")
@@ -493,7 +866,7 @@ local function buildWindow()
 	loopCheck:SetValue(buildConfig.loop)
 	loopCheck:SetFullWidth(true)
 	loopCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.loop = value end)
-	f:AddChild(loopCheck)
+	leftCol:AddChild(loopCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(loopCheck, "Close Loop", "Adds one more piece connecting the last point back to the first, for a closed enclosure.", ttOpts)
 
 	local followSlopeCheck = AceGUI:Create("CheckBox")
@@ -501,7 +874,7 @@ local function buildWindow()
 	followSlopeCheck:SetValue(buildConfig.followSlope)
 	followSlopeCheck:SetFullWidth(true)
 	followSlopeCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.followSlope = value end)
-	f:AddChild(followSlopeCheck)
+	rightCol:AddChild(followSlopeCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(followSlopeCheck, "Follow Terrain Slope", "Experimental: tilts each rail piece to match the ground slope instead of staying flat. End posts always stay upright.", ttOpts)
 
 	local slopeAxisDropdown = AceGUI:Create("Dropdown")
@@ -510,7 +883,7 @@ local function buildWindow()
 	slopeAxisDropdown:SetValue(buildConfig.slopeAxis)
 	slopeAxisDropdown:SetFullWidth(true)
 	slopeAxisDropdown:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.slopeAxis = value end)
-	f:AddChild(slopeAxisDropdown)
+	rightCol:AddChild(slopeAxisDropdown)
 	EpsilonLib.Utils.Tooltip.SetAce(slopeAxisDropdown, "Tilt Axis", "Which axis this model tilts vertically on. Test on a slope and switch if it tilts sideways instead of up/down.", ttOpts)
 
 	local invertSlopeCheck = AceGUI:Create("CheckBox")
@@ -518,7 +891,7 @@ local function buildWindow()
 	invertSlopeCheck:SetValue(buildConfig.invertSlope)
 	invertSlopeCheck:SetFullWidth(true)
 	invertSlopeCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.invertSlope = value end)
-	f:AddChild(invertSlopeCheck)
+	rightCol:AddChild(invertSlopeCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(invertSlopeCheck, "Invert Tilt", "Flips the tilt direction, if pieces lean uphill instead of downhill (or vice versa).", ttOpts)
 
 	local pitchOffsetBox = AceGUI:Create("MAW-Editbox")
@@ -526,7 +899,7 @@ local function buildWindow()
 	pitchOffsetBox:SetText(buildConfig.pitchOffset)
 	pitchOffsetBox:SetRelativeWidth(0.48)
 	pitchOffsetBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.pitchOffset = text end)
-	f:AddChild(pitchOffsetBox)
+	rightCol:AddChild(pitchOffsetBox)
 	EpsilonLib.Utils.Tooltip.SetAce(pitchOffsetBox, "Pitch Offset", "Constant correction added to every piece's Pitch, for a model that isn't modeled dead level. Works even with Follow Terrain Slope off.", ttOpts)
 
 	local rollOffsetBox = AceGUI:Create("MAW-Editbox")
@@ -534,7 +907,7 @@ local function buildWindow()
 	rollOffsetBox:SetText(buildConfig.rollOffset)
 	rollOffsetBox:SetRelativeWidth(0.48)
 	rollOffsetBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.rollOffset = text end)
-	f:AddChild(rollOffsetBox)
+	rightCol:AddChild(rollOffsetBox)
 	EpsilonLib.Utils.Tooltip.SetAce(rollOffsetBox, "Roll Offset", "Same as Pitch Offset, but for Roll.", ttOpts)
 
 	local endPostBox = AceGUI:Create("MAW-Editbox")
@@ -542,7 +915,7 @@ local function buildWindow()
 	endPostBox:SetText(buildConfig.endPostEntry)
 	endPostBox:SetFullWidth(true)
 	endPostBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.endPostEntry = text end)
-	f:AddChild(endPostBox)
+	rightCol:AddChild(endPostBox)
 	EpsilonLib.Utils.Tooltip.SetAce(endPostBox, "End Post", "Optional standalone post GameObject to cap each open end. Leave blank to skip. Ignored when Loop is checked.", ttOpts)
 
 	local capStartCheck = AceGUI:Create("CheckBox")
@@ -550,7 +923,7 @@ local function buildWindow()
 	capStartCheck:SetValue(buildConfig.capStart)
 	capStartCheck:SetRelativeWidth(0.48)
 	capStartCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.capStart = value end)
-	f:AddChild(capStartCheck)
+	rightCol:AddChild(capStartCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(capStartCheck, "Cap Start", "Uncheck to skip the post at the first point, e.g. if this fence continues an existing structure.", ttOpts)
 
 	local capEndCheck = AceGUI:Create("CheckBox")
@@ -558,7 +931,7 @@ local function buildWindow()
 	capEndCheck:SetValue(buildConfig.capEnd)
 	capEndCheck:SetRelativeWidth(0.48)
 	capEndCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.capEnd = value end)
-	f:AddChild(capEndCheck)
+	rightCol:AddChild(capEndCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(capEndCheck, "Cap End", "Uncheck to skip the post at the last point, e.g. if this fence continues into an existing structure.", ttOpts)
 
 	local overlapEndPostsCheck = AceGUI:Create("CheckBox")
@@ -566,7 +939,7 @@ local function buildWindow()
 	overlapEndPostsCheck:SetValue(buildConfig.overlapEndPosts)
 	overlapEndPostsCheck:SetFullWidth(true)
 	overlapEndPostsCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.overlapEndPosts = value end)
-	f:AddChild(overlapEndPostsCheck)
+	rightCol:AddChild(overlapEndPostsCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(overlapEndPostsCheck, "Overlap End Posts", "Sinks the start/end posts into their neighboring rail by the Overlap amount, same as rail-to-rail joints.", ttOpts)
 
 	local jointPostsCheck = AceGUI:Create("CheckBox")
@@ -574,7 +947,7 @@ local function buildWindow()
 	jointPostsCheck:SetValue(buildConfig.jointPosts)
 	jointPostsCheck:SetFullWidth(true)
 	jointPostsCheck:SetCallback("OnValueChanged", function(widget, event, value) buildConfig.jointPosts = value end)
-	f:AddChild(jointPostsCheck)
+	rightCol:AddChild(jointPostsCheck)
 	EpsilonLib.Utils.Tooltip.SetAce(jointPostsCheck, "Post At Every Joint", "Also spawns a post at every joint between rail pieces, not just the two open ends.", ttOpts)
 
 	local jointPostBox = AceGUI:Create("MAW-Editbox")
@@ -582,31 +955,54 @@ local function buildWindow()
 	jointPostBox:SetText(buildConfig.jointPostEntry)
 	jointPostBox:SetFullWidth(true)
 	jointPostBox:SetCallback("OnTextChanged", function(widget, event, text) buildConfig.jointPostEntry = text end)
-	f:AddChild(jointPostBox)
+	rightCol:AddChild(jointPostBox)
 	EpsilonLib.Utils.Tooltip.SetAce(jointPostBox, "Intermediate Post ID", "GameObject Entry ID used for joint posts. Leave blank to reuse the End Post Object ID instead.", ttOpts)
 
-	pointsLabel = AceGUI:Create("Label")
+	configWidgets = {
+		entry = entryBox,
+		segLength = segLenBox,
+		cornerAngle = cornerAngleBox,
+		overlap = overlapBox,
+		scale = scaleBox,
+		turnOffset = turnBox,
+		sinkDepth = sinkDepthBox,
+		centerPivot = centerPivotCheck,
+		loop = loopCheck,
+		followSlope = followSlopeCheck,
+		slopeAxis = slopeAxisDropdown,
+		invertSlope = invertSlopeCheck,
+		pitchOffset = pitchOffsetBox,
+		rollOffset = rollOffsetBox,
+		endPostEntry = endPostBox,
+		capStart = capStartCheck,
+		capEnd = capEndCheck,
+		overlapEndPosts = overlapEndPostsCheck,
+		jointPosts = jointPostsCheck,
+		jointPostEntry = jointPostBox,
+	}
+
+	-- Separator line doubling as the point counter (a Label here mis-sized itself and overlapped the buttons).
+	pointsLabel = AceGUI:Create("Heading")
 	pointsLabel:SetFullWidth(true)
-	pointsLabel:SetFontObject(GameFontNormal)
 	f:AddChild(pointsLabel)
 
 	local markBtn = AceGUI:Create("Button")
 	markBtn:SetText("Mark Point Here")
-	markBtn:SetWidth(150)
+	markBtn:SetRelativeWidth(0.25)
 	markBtn:SetCallback("OnClick", markPoint)
 	f:AddChild(markBtn)
 	EpsilonLib.Utils.Tooltip.SetAce(markBtn, "Mark Point Here", "Adds your current position to the fence path. Walk to the next corner/post and mark again. Can be bound to a key (Key Bindings > Object Mover).", ttOpts)
 
 	local undoBtn = AceGUI:Create("Button")
 	undoBtn:SetText("Undo Last")
-	undoBtn:SetWidth(110)
+	undoBtn:SetRelativeWidth(0.25)
 	undoBtn:SetCallback("OnClick", undoPoint)
 	f:AddChild(undoBtn)
 	EpsilonLib.Utils.Tooltip.SetAce(undoBtn, "Undo Last", "Removes the last marked point.", ttOpts)
 
 	local clearBtn = AceGUI:Create("Button")
 	clearBtn:SetText("Clear Points")
-	clearBtn:SetWidth(150)
+	clearBtn:SetRelativeWidth(0.25)
 	clearBtn:SetCallback("OnClick", function()
 		EpsilonLib.Utils.GenericDialogs.CustomConfirmation({
 			text = "Clear all marked fence points?",
@@ -620,7 +1016,7 @@ local function buildWindow()
 
 	local buildBtn = AceGUI:Create("Button")
 	buildBtn:SetText("Build Fence")
-	buildBtn:SetWidth(110)
+	buildBtn:SetRelativeWidth(0.25)
 	buildBtn:SetCallback("OnClick", buildFence)
 	f:AddChild(buildBtn)
 	EpsilonLib.Utils.Tooltip.SetAce(buildBtn, "Build Fence", "Spawns the fence using the marked points and the settings above.", ttOpts)

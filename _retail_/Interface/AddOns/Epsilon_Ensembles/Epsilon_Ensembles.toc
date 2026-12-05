@@ -1,0 +1,17 @@
+## Interface: 90207
+## Title: Epsilon Ensembles
+## Author: Systemfehler
+## Version: 0.3
+## Dependencies: EpsilonLib
+## SavedVariables: EpsilonEnsemblesDB, EpsilonEnsemblesColours, EpsilonEnsemblesSources, EpsilonEnsemblesItems, EpsilonEnsemblesSettings
+
+Epsilon_Ensembles.lua
+
+Core\ImportExport.lua
+Core\AttachmentPoints.lua
+Core\Data.lua
+
+Api\ItemForge.lua
+Api\EnsembleApi.lua
+
+Ui\Ui.xml

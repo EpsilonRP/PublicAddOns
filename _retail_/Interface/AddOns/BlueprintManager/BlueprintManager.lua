@@ -3,7 +3,11 @@ local addonName = ...
 BlueprintManager = {}
 
 BlueprintManager.selectedTagForFiltering={}
-
+BlueprintManager.currentTab = "personnal"
+BlueprintManager.tabs = {}
+BlueprintManager.tabButtons = {}
+BlueprintManager.mainTabControls = {}
+BlueprintManager.sharedList = BlueprintManager.sharedList or {}
 -- Safe comparison function for blueprint sorting
 local function safeCompare(a, b, field)
     local valueA = a[field] or ""
@@ -36,6 +40,19 @@ BlueprintManager.orderingModeList={
     {label="By object count (more first)",func= function(a,b) return safeCompare(b, a, "blueprintObjectCount") end},
 }
 BlueprintManager.lastOrderingMode="Default"
+
+BlueprintManager.sharedOrderingModeList={
+    {label="Default",func= function(a,b) return safeCompare(a, b, "dateOfCreation") end},
+    {label="By name (A-Z)",func= function(a,b) return safeCompare(a, b, "blueprintName") end},
+    {label="By name (Z-A)",func= function(a,b) return safeCompare(b, a, "blueprintName") end},
+    {label="By creator (A-Z)",func= function(a,b) return safeCompare(a, b, "creator") end},
+    {label="By creator (Z-A)",func= function(a,b) return safeCompare(b, a, "creator") end},
+    {label="By date (oldest first)",func= function(a,b) return safeCompare(a, b, "dateOfCreation") end},
+    {label="By date (newest first)",func= function(a,b) return safeCompare(b, a, "dateOfCreation") end},
+    {label="By object count (less first)",func= function(a,b) return safeCompare(a, b, "blueprintObjectCount") end},
+    {label="By object count (more first)",func= function(a,b) return safeCompare(b, a, "blueprintObjectCount") end},
+}
+BlueprintManager.sharedLastOrderingMode="Default"
 
 -- Variables saved to WTF
 BlueprintManagerSavedVars = BlueprintManagerSavedVars or {}
@@ -75,6 +92,36 @@ local function ApplySorting()
     BlueprintManager.RefreshLeftPanelKeepOffset()
 end
 
+local function GetSharedSortFunc()
+    for _, mode in ipairs(BlueprintManager.sharedOrderingModeList or {}) do
+        if mode.label == BlueprintManager.sharedLastOrderingMode then
+            return mode.func
+        end
+    end
+    return nil
+end
+
+local function SortSharedEntriesInPlace(entries)
+    local sortFunc = GetSharedSortFunc()
+    if sortFunc and entries then
+        table.sort(entries, sortFunc)
+    end
+end
+
+function BlueprintManager.ApplySharedSorting()
+    if not BlueprintManager.sharedList then
+        return
+    end
+
+    SortSharedEntriesInPlace(BlueprintManager.sharedList)
+
+    if BlueprintManager.sharedFilterText and BlueprintManager.sharedFilterText ~= "" then
+        BlueprintManager.ApplySharedFilter(BlueprintManager.sharedFilterText)
+    else
+        BlueprintManager.RenderSharedList()
+    end
+end
+
 -- Function to create ordering dropdown
 local function CreateOrderingDropdown(parent)
     local dropdown = CreateFrame("Frame", "BlueprintOrderingDropdown", parent, "UIDropDownMenuTemplate")
@@ -104,6 +151,34 @@ local function CreateOrderingDropdown(parent)
     
     UIDropDownMenu_Initialize(dropdown, InitializeDropdown)
     
+    return dropdown
+end
+
+local function CreateSharedOrderingDropdown(parent, anchorFrame)
+    local dropdown = CreateFrame("Frame", "BlueprintSharedOrderingDropdown", parent, "UIDropDownMenuTemplate")
+    dropdown:SetPoint("LEFT", anchorFrame, "RIGHT", -14, -2)
+
+    UIDropDownMenu_SetWidth(dropdown, 130)
+    UIDropDownMenu_SetText(dropdown, BlueprintManager.sharedLastOrderingMode)
+
+    local function InitializeDropdown(self, level)
+        local info = UIDropDownMenu_CreateInfo()
+
+        for _, mode in ipairs(BlueprintManager.sharedOrderingModeList) do
+            info.text = mode.label
+            info.value = mode.label
+            info.func = function()
+                BlueprintManager.sharedLastOrderingMode = mode.label
+                UIDropDownMenu_SetText(dropdown, mode.label)
+                BlueprintManager.ApplySharedSorting()
+            end
+            info.checked = (mode.label == BlueprintManager.sharedLastOrderingMode)
+            UIDropDownMenu_AddButton(info, level)
+        end
+    end
+
+    UIDropDownMenu_Initialize(dropdown, InitializeDropdown)
+
     return dropdown
 end
 
@@ -161,14 +236,281 @@ end
 
 --#endregion
 
+--#region Epsilon Always framing
+-- Applies EpsilonLib's "Always" interface (metal border, leather title bar, title-bar divider, close button
+-- position) to a PortraitFrameTemplate window - the same calls Epsilon_Phase_Codex and Epsilon_Viewer use.
+-- Falls back to the previous Epsilon gold border if this EpsilonLib build has no Always framing.
+local ALWAYS_LAYOUT_NO_PORTRAIT = "EpsilonAlwaysBorderFrameTemplateNoPortrait"
+local LEGACY_LAYOUT_NO_PORTRAIT = "EpsilonGoldBorderFrameTemplateNoPortrait"
+local TITLE_COLOR_HEX = "FF000F55" -- royal blue (drawn over the leather at TITLE_COLOR_ALPHA)
+local TITLE_COLOR_ALPHA = 0.6
+
+local function GetAlwaysLib()
+    local ns = EpsilonLib and EpsilonLib.Utils and EpsilonLib.Utils.NineSlice
+    if not (ns and ns.SetupEpsilonAlwaysTitleBar) then return nil end
+    if not (NineSliceUtil.GetLayout and NineSliceUtil.GetLayout(ALWAYS_LAYOUT_NO_PORTRAIT)) then return nil end
+    return ns
+end
+
+local function GetTitleColor()
+    local color = CreateColorFromHexString(TITLE_COLOR_HEX)
+    local r, g, b = color:GetRGB()
+    return CreateColor(r, g, b, TITLE_COLOR_ALPHA)
+end
+
+--- Old-style title bar (gold border fallback): purple tint over the Blizzard title bar.
+local function ApplyLegacyTitleBar(f, title, titleX)
+    local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
+    local color = CreateColorFromHexString(TITLE_COLOR_HEX)
+    titleBgColor:SetPoint("TOPLEFT", f.TitleBg)
+    titleBgColor:SetPoint("BOTTOMRIGHT", f.TitleBg, -0, 0)
+    titleBgColor:SetColorTexture(color:GetRGBA())
+    f.TitleBgColor = titleBgColor
+    local r,g,b = color:GetRGB()
+    f.TitleBg:SetVertexColor(r,g,b, 1)
+
+    f.TitleText:SetText(title)
+    f.TitleText:SetPoint("LEFT", titleX or 80, 0) -- Fix title text position with no portrait
+end
+
+--- Frames a PortraitFrameTemplate window with the Always interface.
+---@param frame Frame
+---@param title string
+---@param opts? table  opts.dragBar (boolean, add EpsilonLib's title drag bar), opts.legacyTitleX (fallback title offset)
+function BlueprintManager.ApplyAlwaysFrame(frame, title, opts)
+    opts = opts or {}
+    ButtonFrameTemplateMinimizable_HidePortrait(frame)
+
+    local ns = GetAlwaysLib()
+    if not ns then
+        NineSliceUtil.ApplyLayoutByName(frame.NineSlice, LEGACY_LAYOUT_NO_PORTRAIT)
+        ApplyLegacyTitleBar(frame, title, opts.legacyTitleX)
+        return false
+    end
+
+    -- Border, then the divider left of the close button and the close button in the Always position
+    NineSliceUtil.ApplyLayoutByName(frame.NineSlice, ALWAYS_LAYOUT_NO_PORTRAIT)
+    if ns.AddEpsilonAlwaysButtonBorders then
+        ns.AddEpsilonAlwaysButtonBorders(frame.NineSlice, 1, 24)
+    end
+    if frame.CloseButton then
+        frame.CloseButton:ClearAllPoints()
+        frame.CloseButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 4, 9)
+    end
+
+    -- Leather title bar with the purple tint and centred title (needs the Always border applied first)
+    ns.SetupEpsilonAlwaysTitleBar(frame, GetTitleColor(), title, opts.dragBar)
+
+    -- The NineSlice is a child frame: keep the close button, drag bar and title above it
+    local sliceLevel = frame.NineSlice:GetFrameLevel()
+    if frame.CloseButton then frame.CloseButton:SetFrameLevel(sliceLevel + 2) end
+    if frame.DragBar then frame.DragBar:SetFrameLevel(sliceLevel + 1) end
+    if frame.TitleText then frame.TitleText:SetDrawLayer("OVERLAY", 7) end
+    return true
+end
+
+-- Always metal divider bar (EpsilonLib\Resources\uiframemetalhorizontal2xc60, 256x512): the thick gold bar
+-- with its shadows sits in rows 168-200, shown at half size (2x texture) = 16px.
+local METAL_BAR_TEXTURE = "Interface/AddOns/EpsilonLib/Resources/uiframemetalhorizontal2xc60"
+local METAL_BAR_V1, METAL_BAR_V2 = 168 / 512, 200 / 512
+local METAL_BAR_SIZE = 16
+local DIVIDER_H_Y = -43  -- top of the horizontal bar, from the main frame's top (under the toolbar)
+local DIVIDER_V_X = 327  -- left of the vertical bar, from the main frame's left (just right of the list)
+
+--- Creates (once) and positions the horizontal and vertical divider bars on the main window.
+--- parent: the frame that owns the bars (the "personnal" tab, so they hide with it); positions are from the main window.
+function BlueprintManager.UpdateDividerBars(parent)
+    local f = BlueprintManager.mainFrame
+    if not f then return end
+    local owner = parent or f
+
+    if not owner.dividerV then
+        -- vertical: the horizontal bar turned 90 degrees (texture u runs down the screen, v across it)
+        owner.dividerV = owner:CreateTexture(nil, "BORDER", nil, 1)
+        owner.dividerV:SetTexture(METAL_BAR_TEXTURE)
+        owner.dividerV:SetTexCoord(0, METAL_BAR_V1, 1, METAL_BAR_V1, 0, METAL_BAR_V2, 1, METAL_BAR_V2)
+
+        -- horizontal: drawn above the vertical one so it caps the join
+        owner.dividerH = owner:CreateTexture(nil, "BORDER", nil, 2)
+        owner.dividerH:SetTexture(METAL_BAR_TEXTURE)
+        owner.dividerH:SetTexCoord(0, 1, METAL_BAR_V1, METAL_BAR_V2)
+    end
+
+    owner.dividerH:ClearAllPoints()
+    owner.dividerH:SetPoint("TOPLEFT", f, "TOPLEFT", 0, DIVIDER_H_Y)
+    owner.dividerH:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, DIVIDER_H_Y)
+    owner.dividerH:SetHeight(METAL_BAR_SIZE)
+
+    owner.dividerV:ClearAllPoints()
+    owner.dividerV:SetPoint("TOPLEFT", f, "TOPLEFT", DIVIDER_V_X, DIVIDER_H_Y - METAL_BAR_SIZE / 2)
+    owner.dividerV:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", DIVIDER_V_X, 0)
+    owner.dividerV:SetWidth(METAL_BAR_SIZE)
+    owner.dividerH:Show()
+    owner.dividerV:Show()
+end
+--#endregion
+
+-- // Lookup lock: the server keeps a single ".lookup next" cursor per player, so the personal
+-- fetch, the shared fetch and the public search must never paginate at the same time
+-- (their pages would get mixed up). Lookups are queued and run one after another.
+local LOOKUP_WATCHDOG_SECONDS = 15 -- max silence between two pages
+local lookupQueue = {}
+local currentLookupToken = nil
+local lookupTokenCounter = 0
+local lastLookupActivity = 0
+
+local function StartNextLookup()
+    if currentLookupToken or #lookupQueue == 0 then
+        return
+    end
+    local lookup = table.remove(lookupQueue, 1)
+    lookupTokenCounter = lookupTokenCounter + 1
+    local token = lookupTokenCounter
+    currentLookupToken = token
+    lastLookupActivity = GetTime()
+    -- Safety net: if no page comes back for a while, don't block every future lookup.
+    -- Its late pages are then ignored (IsLookupCurrent), so a partial listing never prunes anything.
+    local function watchdog()
+        if currentLookupToken ~= token then
+            return
+        end
+        if GetTime() - lastLookupActivity < LOOKUP_WATCHDOG_SECONDS then
+            C_Timer.After(2, watchdog)
+            return
+        end
+        currentLookupToken = nil
+        if lookup.onAbort then
+            lookup.onAbort()
+        end
+        StartNextLookup()
+    end
+    C_Timer.After(2, watchdog)
+    lookup.starter(token)
+end
+
+-- starter(token) must eventually call ReleaseLookup(token) once its last page is parsed (or on failure).
+-- onAbort (optional) runs if the watchdog gives up on it.
+-- A lookup of the same kind already waiting in the queue is replaced (e.g. refresh spam).
+local function QueueLookup(kind, starter, onAbort)
+    for _, pending in ipairs(lookupQueue) do
+        if pending.kind == kind then
+            pending.starter = starter
+            pending.onAbort = onAbort
+            return
+        end
+    end
+    table.insert(lookupQueue, { kind = kind, starter = starter, onAbort = onAbort })
+    StartNextLookup()
+end
+
+-- Parsers call this first for every page: true if the page belongs to the running lookup
+-- (and then counts as activity for the watchdog).
+local function IsLookupCurrent(token)
+    if token ~= nil and token == currentLookupToken then
+        lastLookupActivity = GetTime()
+        return true
+    end
+    return false
+end
+
+local function ReleaseLookup(token)
+    if IsLookupCurrent(token) then
+        currentLookupToken = nil
+        StartNextLookup()
+    end
+end
+
 local lastClickedObject;
 local lastClickedObjectIndex;
 local lastOffset=0
 local filteredTags = {}
 local isFilteringTags = false
 
+local function SetTabButtonActiveVisual(button, isActive)
+    if not button or not button.background then
+        return
+    end
+
+    if isActive then
+        button.background:SetVertexColor(0.7, 0.9, 1, 1)
+        if button.selectedHighlight then
+            button.selectedHighlight:Show()
+        end
+    else
+        button.background:SetVertexColor(1, 1, 1, 1)
+        if button.selectedHighlight then
+            button.selectedHighlight:Hide()
+        end
+    end
+end
+
+local function HideAuxiliaryPanelsForTabSwitch(tabId)
+    -- The filter panel belongs to one tab (personal or shared): close it when leaving that tab.
+    if BlueprintManager.filterPanel and BlueprintManager.filterPanelMode ~= tabId then
+        BlueprintManager.filterPanel:Hide()
+        BlueprintManager.filterPanel = nil
+        BlueprintManager.filterPanelMode = nil
+    end
+
+    if tabId ~= "personnal" and BlueprintManager.tagManager and BlueprintManager.tagManager:IsShown() then
+        BlueprintManager.tagManager:Hide()
+        BlueprintManager.tagManager = nil
+    end
+end
+
+function BlueprintManager.SwitchTab(tabId)
+    if not BlueprintManager.tabs or not BlueprintManager.tabs[tabId] then
+        return
+    end
+
+    for id, frame in pairs(BlueprintManager.tabs) do
+        frame:SetShown(id == tabId)
+    end
+
+    for id, button in pairs(BlueprintManager.tabButtons or {}) do
+        SetTabButtonActiveVisual(button, id == tabId)
+    end
+
+    BlueprintManager.currentTab = tabId
+
+    HideAuxiliaryPanelsForTabSwitch(tabId)
+
+    if tabId == "personnal" and BlueprintManager._personalListDirty then
+        -- A personal fetch completed while another tab was shown: rebuild from the fresh data now.
+        BlueprintManager._personalListDirty = nil
+        BlueprintManager.RefreshLeftPanelKeepOffset()
+
+        local loaded = BlueprintManager.editionPanel and BlueprintManager.editionPanel.blueprint
+        if loaded then
+            local stillExists = false
+            for _, blueprint in ipairs(BlueprintManagerData.blueprint) do
+                if blueprint == loaded then
+                    stillExists = true
+                    break
+                end
+            end
+            if not stillExists then
+                BlueprintManager.createRightPanelForMainFrame()
+            end
+        end
+    end
+
+    if tabId == "shared" then
+        if not BlueprintManager._sharedLoaded then
+            BlueprintManager._sharedLoaded = true
+            BlueprintManager.FetchSharedBlueprintData()
+        elseif BlueprintManager.RenderSharedList then
+            BlueprintManager.RenderSharedList()
+        end
+    end
+end
+
 local function RGBAToNormalized(r, g, b,a)
     return r / 255, g / 255, b / 255, a / 255
+end
+
+local function SanitizeAddonMessage(message)
+    return (message or ""):gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
 end
 
 local function TruncateTextToWidth(text, fontString, maxWidth)
@@ -334,6 +676,178 @@ local function enableInteraction(component)
     component:EnableMouse(true)
     component:SetMouseClickEnabled(true)
 end
+
+-- // Group sharing of addon-only blueprint metadata (icon/tags) the server doesn't track.
+local AceComm = LibStub("AceComm-3.0")
+local LibSerialize = LibStub("LibSerialize")
+local LibDeflate = LibStub("LibDeflate")
+AceComm:Embed(BlueprintManager)
+
+local SHARE_COMM_PREFIX = "BPMShare"
+
+local function SerializeShareData(data)
+    local serialized = LibSerialize:Serialize(data)
+    local compressed = LibDeflate:CompressDeflate(serialized)
+    return LibDeflate:EncodeForWoWAddonChannel(compressed)
+end
+
+local function DeserializeShareData(encoded)
+    local decoded = LibDeflate:DecodeForWoWAddonChannel(encoded)
+    if not decoded then return nil end
+    local decompressed = LibDeflate:DecompressDeflate(decoded)
+    if not decompressed then return nil end
+    local success, data = LibSerialize:Deserialize(decompressed)
+    if not success then return nil end
+    return data
+end
+
+local function GetGroupDistribution()
+    if IsInRaid() then
+        return "RAID"
+    elseif IsInGroup() then
+        return "PARTY"
+    end
+    return nil
+end
+
+local function GetGroupMemberNames()
+    local names = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            local unit = "raid"..i
+            if UnitExists(unit) and not UnitIsUnit(unit, "player") then
+                table.insert(names, (GetUnitName(unit, true)))
+            end
+        end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do
+            local unit = "party"..i
+            if UnitExists(unit) then
+                table.insert(names, (GetUnitName(unit, true)))
+            end
+        end
+    end
+    return names
+end
+
+local MAX_SHARED_TAGS = 50
+local MAX_SHARED_STRING_LENGTH = 256
+
+-- Data received from other clients is untrusted (old versions, bugs): keep only well-formed values.
+local function SanitizeReceivedShareMeta(blueprintId, icon, tags)
+    if type(blueprintId) == "number" then
+        blueprintId = tostring(blueprintId)
+    end
+    if type(blueprintId) ~= "string" or not blueprintId:match("^%d+$") then
+        return nil
+    end
+
+    if type(icon) == "number" then
+        icon = tostring(icon)
+    end
+    if type(icon) ~= "string" or #icon > MAX_SHARED_STRING_LENGTH then
+        icon = nil
+    end
+
+    local cleanTags = {}
+    if type(tags) == "table" then
+        for _, tag in ipairs(tags) do
+            if type(tag) == "string" and tag ~= "" and #tag <= MAX_SHARED_STRING_LENGTH then
+                table.insert(cleanTags, tag)
+                if #cleanTags >= MAX_SHARED_TAGS then
+                    break
+                end
+            end
+        end
+    end
+
+    return blueprintId, icon, cleanTags
+end
+
+local DEFAULT_BLUEPRINT_ICON = "Interface\\Icons\\inv_mechagon_blueprints"
+
+-- Icon/tags received via group share for this id (sanitized again: older saved data wasn't).
+local function GetReceivedShareMeta(blueprintId)
+    local meta = BlueprintManagerData.sharedBlueprintMeta and BlueprintManagerData.sharedBlueprintMeta[blueprintId]
+    if type(meta) ~= "table" then
+        return DEFAULT_BLUEPRINT_ICON, {}
+    end
+    local _, icon, tags = SanitizeReceivedShareMeta(blueprintId, meta.icon, meta.tags)
+    return (icon and icon ~= "") and icon or DEFAULT_BLUEPRINT_ICON, tags or {}
+end
+
+local function ApplyReceivedShareMeta(blueprintId, icon, tags)
+    blueprintId, icon, tags =SanitizeReceivedShareMeta(blueprintId, icon, tags)
+    if not blueprintId then return end
+    BlueprintManagerData.sharedBlueprintMeta = BlueprintManagerData.sharedBlueprintMeta or {}
+    BlueprintManagerData.sharedBlueprintMeta[blueprintId] = { icon = icon, tags = tags }
+
+    local existing = BlueprintManagerData.sharedBlueprint and BlueprintManagerData.sharedBlueprint[blueprintId]
+    if existing then
+        existing.icon = (icon and icon ~= "") and icon or existing.icon
+        existing.tags = tags or existing.tags
+
+        if BlueprintManager.currentTab == "shared" and BlueprintManager.RenderSharedList then
+            BlueprintManager.RenderSharedList()
+        end
+        if BlueprintManager.sharedSelectedEntry == existing and BlueprintManager.RenderSharedDetails then
+            BlueprintManager.RenderSharedDetails(existing)
+        end
+    end
+end
+
+BlueprintManager:RegisterComm(SHARE_COMM_PREFIX, function(prefix, message, distribution, sender)
+    if Ambiguate(sender or "", "none") == UnitName("player") then
+        return
+    end
+    local data = DeserializeShareData(message)
+    if type(data) ~= "table" then return end
+    ApplyReceivedShareMeta(data.blueprintId, data.icon, data.tags)
+end)
+
+function BlueprintManager.ShareBlueprintWithGroup(blueprint)
+    if not blueprint then return end
+    local distribution = GetGroupDistribution()
+    if not distribution then return end
+
+    local members = GetGroupMemberNames()
+    for _, playerName in ipairs(members) do
+        sendAddonCmd("gobject blueprint share "..blueprint.blueprintId.." "..playerName)
+    end
+
+    local payload = SerializeShareData({
+        blueprintId = blueprint.blueprintId,
+        icon = blueprint.icon,
+        tags = blueprint.tags,
+    })
+    BlueprintManager:SendCommMessage(SHARE_COMM_PREFIX, payload, distribution)
+
+    print(string.format("|cff00ccff[Blueprint Manager]|r \"%s\" shared with %d group member%s.",
+        blueprint.blueprintName or blueprint.blueprintId, #members, #members > 1 and "s" or ""))
+end
+
+function BlueprintManager.RefreshShareButtonState()
+    local btn = BlueprintManager.editionPanel and BlueprintManager.editionPanel.shareButton
+    if not btn then return end
+
+    -- Mouse stays enabled so the tooltip can explain why sharing is unavailable.
+    if not btn.blueprint then
+        btn.shareDisabled = true
+        btn.tooltipText = "Select a blueprint to share it with your group"
+    elseif not GetGroupDistribution() then
+        btn.shareDisabled = true
+        btn.tooltipText = "You must be in a group with the people you want to share with"
+    else
+        btn.shareDisabled = false
+        btn.tooltipText = "Share this blueprint's icon and tags with your group"
+    end
+end
+
+local shareGroupEventFrame = CreateFrame("Frame")
+shareGroupEventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+shareGroupEventFrame:SetScript("OnEvent", function()
+    BlueprintManager.RefreshShareButtonState()
+end)
 
 local function getTagInfoByName(tagName)
     if BlueprintManagerData.tags then
@@ -545,6 +1059,37 @@ local function createTechnicalButton(BlueprintToLoad)
 
     BlueprintManager.RegisterTooltip(BlueprintManager.editionPanel.updateButton, "Update the blueprint with selected group")
 
+    BlueprintManager.editionPanel.shareButton = CreateFrame("Button", nil, BlueprintManager.editionPanel)
+    BlueprintManager.editionPanel.shareButton:SetSize(25, 25)
+    BlueprintManager.editionPanel.shareButton:SetPoint("TOPLEFT",105,24)
+    BlueprintManager.editionPanel.shareButton.background = BlueprintManager.editionPanel.shareButton:CreateTexture(nil, "BACKGROUND")
+    BlueprintManager.editionPanel.shareButton.background:SetTexture("Interface/AddOns/"..addonName.."/assets/buttons/BPMEmptyButton.blp")
+    BlueprintManager.editionPanel.shareButton.background:SetAllPoints()
+    BlueprintManager.editionPanel.shareButton.icon = BlueprintManager.editionPanel.shareButton:CreateTexture(nil, "OVERLAY")
+    BlueprintManager.editionPanel.shareButton.icon:SetAtlas("socialqueuing-icon-group")
+    BlueprintManager.editionPanel.shareButton.icon:SetSize(16, 16)
+    BlueprintManager.editionPanel.shareButton.icon:SetPoint("CENTER")
+
+    BlueprintManager.editionPanel.shareButton:SetScript("OnEnter", function(self)
+        self.icon:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    BlueprintManager.editionPanel.shareButton:SetScript("OnLeave", function(self)
+        self.icon:SetVertexColor(1, 1, 1, 1)
+    end)
+    BlueprintManager.editionPanel.shareButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    BlueprintManager.editionPanel.shareButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+
+    BlueprintManager.editionPanel.shareButton.blueprint = BlueprintToLoad
+    BlueprintManager.RegisterTooltip(BlueprintManager.editionPanel.shareButton, "")
+    BlueprintManager.editionPanel.shareButton:SetScript("OnClick", function(self)
+        if self.shareDisabled or not self.blueprint then return end
+        BlueprintManager.ShareBlueprintWithGroup(self.blueprint)
+    end)
+    BlueprintManager.RefreshShareButtonState()
 
     BlueprintManager.editionPanel.validationButton = CreateFrame("Button", nil, BlueprintManager.editionPanel)
     BlueprintManager.editionPanel.validationButton:SetSize(25, 25)
@@ -749,6 +1294,10 @@ local function createTagListForRightPanel(lineTexture,BlueprintToLoad)
 end
 
 function BlueprintManager.RefreshLeftPanelKeepOffset(fetchAgain)
+    if BlueprintManager.currentTab ~= "personnal" then
+        return
+    end
+
     -- Throttle re-entrant calls to avoid rapid repeated recreation loops
     -- If a refresh is already in progress, ignore subsequent calls for a short window.
     if BlueprintManager._isRefreshingLeftPanel then
@@ -783,18 +1332,13 @@ function BlueprintManager.RefreshLeftPanelKeepOffset(fetchAgain)
 
     local scrollBar = BlueprintManager.mainFrame.leftPannel.scrollFrame.ScrollBar
     local currentOffset = scrollBar:GetValue()
-    BlueprintManager.createLeftPanelForMainFrame(true, fetchAgain, false, isFilteringTags)
     if fetchAgain then
-        -- Rebuild happens asynchronously once the server responds; wait for it before restoring.
-        C_Timer.After(0.25, function()
-            if BlueprintManager.mainFrame and BlueprintManager.mainFrame.leftPannel and BlueprintManager.mainFrame.leftPannel.scrollFrame then
-                BlueprintManager.mainFrame.leftPannel.scrollFrame.ScrollBar:SetValue(currentOffset)
-                if BlueprintManager.mainFrame.leftPannel.UpdateScrollFrame then
-                    BlueprintManager.mainFrame.leftPannel.UpdateScrollFrame(isFilteringTags)
-                end
-            end
-        end)
-    else
+        -- Rebuild happens asynchronously (possibly over several paginated round trips); the offset
+        -- is restored once by parseBlueprintResponse itself, right after the final page rebuilds the list.
+        BlueprintManager._pendingScrollRestore = { offset = currentOffset, filtering = isFilteringTags }
+    end
+    BlueprintManager.createLeftPanelForMainFrame(true, fetchAgain, false, isFilteringTags)
+    if not fetchAgain then
         -- Rebuild from local data is synchronous, so restore immediately (no snap-to-top flash).
         if BlueprintManager.mainFrame and BlueprintManager.mainFrame.leftPannel and BlueprintManager.mainFrame.leftPannel.scrollFrame then
             BlueprintManager.mainFrame.leftPannel.scrollFrame.ScrollBar:SetValue(currentOffset)
@@ -1052,6 +1596,10 @@ local function createTagAddingThing(lineTexture,BlueprintToLoad)
 end
 
 function BlueprintManager.createRightPanelForMainFrame(BlueprintToLoad)
+    if BlueprintManager.currentTab ~= "personnal" then
+        return
+    end
+
     if BlueprintToLoad then 
         if BlueprintToLoad == lastClickedObject then
             return
@@ -1063,9 +1611,11 @@ function BlueprintManager.createRightPanelForMainFrame(BlueprintToLoad)
         BlueprintManager.editionPanel = nil
     end
 
-    BlueprintManager.editionPanel= CreateFrame("Frame", nil, BlueprintManager.mainFrame);
+    local mainTabParent = (BlueprintManager.tabs and BlueprintManager.tabs.personnal) or BlueprintManager.mainFrame
+    BlueprintManager.editionPanel= CreateFrame("Frame", nil, mainTabParent);
+    BlueprintManager.editionPanel.blueprint = BlueprintToLoad
     BlueprintManager.editionPanel:SetSize(285,400)
-    BlueprintManager.editionPanel:SetPoint("RIGHT",BlueprintManager.mainFrame, "RIGHT", 0, -20)
+    BlueprintManager.editionPanel:SetPoint("RIGHT", mainTabParent, "RIGHT", 0, -20)
 
     if(BlueprintManager.editionPanel.champDeNom ==nil) then 
         BlueprintManager.editionPanel.champDeNom = CreateFrame("EditBox", nil, BlueprintManager.editionPanel )
@@ -1219,6 +1769,13 @@ function BlueprintManager.createRightPanelForMainFrame(BlueprintToLoad)
 end
 
 function BlueprintManager.createLeftPanelForMainFrame(regen,fetchAgain,Updating,filtering)
+    if BlueprintManager.currentTab ~= "personnal" then
+        if fetchAgain then
+            BlueprintManager.FetchBlueprintData(Updating)
+        end
+        return
+    end
+
     -- Debug: createLeftPanelForMainFrame called with params (suppressed to avoid log spam)
     -- print("Called createLeftPanelForMainFrame with regen:", regen, "fetchAgain:", fetchAgain, "filtering:", filtering)
     if regen then
@@ -1235,21 +1792,17 @@ function BlueprintManager.createLeftPanelForMainFrame(regen,fetchAgain,Updating,
         end
     end
     -- Style it
-    BlueprintManager.mainFrame.leftPannel = CreateFrame("Frame", nil, BlueprintManager.mainFrame)
+    local mainTabParent = (BlueprintManager.tabs and BlueprintManager.tabs.personnal) or BlueprintManager.mainFrame
+    BlueprintManager.mainFrame.leftPannel = CreateFrame("Frame", nil, mainTabParent)
     BlueprintManager.mainFrame.leftPannel:SetSize(300, 370)
     BlueprintManager.mainFrame.leftPannel:SetPoint("LEFT",25)
 
-    BlueprintManager.mainFrame.leftPannel.rightBorder = BlueprintManager.mainFrame:CreateTexture(nil, "BORDER")
-    BlueprintManager.mainFrame.leftPannel.rightBorder:SetTexture("Interface/AddOns/" .. addonName .. "/assets/ninesplice/frame_border_vertical.tga")
-    BlueprintManager.mainFrame.leftPannel.rightBorder:SetSize(100,425)
-    BlueprintManager.mainFrame.leftPannel.rightBorder:SetPoint("RIGHT", BlueprintManager.mainFrame.leftPannel, "RIGHT",120,-10)
-    BlueprintManager.mainFrame.leftPannel.rightBorder:SetTexCoord(0, 0.2, 0, 1)
-
-    BlueprintManager.mainFrame.leftPannel.topBorder = BlueprintManager.mainFrame:CreateTexture(nil, "BORDER")
-    BlueprintManager.mainFrame.leftPannel.topBorder:SetTexture("Interface/AddOns/" .. addonName .. "/assets/ninesplice/frame_border_horizontal.tga")
-    BlueprintManager.mainFrame.leftPannel.topBorder:SetSize(620,100)
-    BlueprintManager.mainFrame.leftPannel.topBorder:SetPoint("TOP", BlueprintManager.mainFrame.leftPannel, "TOP", 160, 2.5)
-    BlueprintManager.mainFrame.leftPannel.topBorder:SetTexCoord(0, 1, 0.32,0.5)
+    -- Divider bars between the list and the details/toolbar: EpsilonLib's Always metal bar
+    -- (uiframemetalhorizontal2xc60, the thick bar at rows 168-200 of 512), rotated for the vertical one.
+    -- Made once on the "personnal" tab (so they hide with it) and reused, so refreshing doesn't stack up copies.
+    BlueprintManager.UpdateDividerBars(mainTabParent)
+    BlueprintManager.mainFrame.leftPannel.rightBorder = mainTabParent.dividerV
+    BlueprintManager.mainFrame.leftPannel.topBorder = mainTabParent.dividerH
 
     -- Make the working thingy
     --fetch the data
@@ -1445,7 +1998,7 @@ function BlueprintManager.createLeftPanelForMainFrame(regen,fetchAgain,Updating,
                         sendAddonCmd("gobject blueprint info " .. blueprint.blueprintId, function(success, replies)
                             if success then
                                 for replyIndex, reply in ipairs(replies) do
-                                    reply = reply:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
+                                    reply = SanitizeAddonMessage(reply)
                                     if replyIndex ~= 1 then 
                                         blueprint.description = reply
                                         if(_filtering) then 
@@ -1552,12 +2105,18 @@ local function createBlueprintObject(_blueprintId, blueprintName, blueprintObjec
         }
 end
 
-local function parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,seenBlueprintIds)
+local function parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,seenBlueprintIds,lookupToken)
+    -- Another lookup took over (watchdog): these pages are incomplete, ignore them entirely
+    -- so we never prune personal blueprints from a partial listing.
+    if not IsLookupCurrent(lookupToken) then
+        return
+    end
+
     if IsCommandSuccessful then
         seenBlueprintIds = seenBlueprintIds or {}
         local needsContinuation = false
         for i,reply in ipairs(replies) do
-            reply = reply:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
+            reply = SanitizeAddonMessage(reply)
             local isCallingAgainNeeded = string.find(reply, "Enter .lookup next") ~= nil
             local isFirstMessage = string.find(reply, "fetched") ~= nil
             local isAmbiguous = string.find(reply, "is ambiguous:") ~= nil
@@ -1566,6 +2125,8 @@ local function parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,see
                 print("Something went wrong with the blueprint fetching");
                 print("Please check your alias and ensure that you don't have something like :")
                 print(" '.lo blueprint = XXXXXXXXX' => this would cause the error please remove it and try again.")
+                BlueprintManager._pendingScrollRestore = nil
+                ReleaseLookup(lookupToken)
                 return
             end
 
@@ -1596,13 +2157,12 @@ local function parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,see
                     end
                 end
 
-                if isCallingAgainNeeded then
-                    sendAddonCmd("lookup next ", function(success, replies) parseBlueprintResponse(success, replies, isUpdating, seenBlueprintIds) end, false)
-                end
             end
         end
 
-        if not needsContinuation then
+        if needsContinuation then
+            sendAddonCmd("lookup next ", function(success, nextReplies) parseBlueprintResponse(success, nextReplies, isUpdating, seenBlueprintIds, lookupToken) end, false)
+        else
             -- Full listing received: drop local blueprints the server no longer knows about
             -- (e.g. deleted long ago through another means), so they can't be spawned anymore.
             for index = #BlueprintManagerData.blueprint, 1, -1 do
@@ -1611,16 +2171,43 @@ local function parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,see
                     table.remove(BlueprintManagerData.blueprint, index)
                 end
             end
-        end
 
-        BlueprintManager.createLeftPanelForMainFrame(true)
+            -- Only rebuild once, on the final page, instead of once per paginated batch
+            -- (rebuilding mid-fetch is what used to snap the scroll position back to the top).
+            if BlueprintManager.currentTab == "personnal" then
+                BlueprintManager.createLeftPanelForMainFrame(true)
+
+                local pending = BlueprintManager._pendingScrollRestore
+                if pending and BlueprintManager.mainFrame and BlueprintManager.mainFrame.leftPannel and BlueprintManager.mainFrame.leftPannel.scrollFrame then
+                    BlueprintManager._pendingScrollRestore = nil
+                    BlueprintManager.mainFrame.leftPannel.scrollFrame.ScrollBar:SetValue(pending.offset)
+                    if BlueprintManager.mainFrame.leftPannel.UpdateScrollFrame then
+                        BlueprintManager.mainFrame.leftPannel.UpdateScrollFrame(pending.filtering)
+                    end
+                end
+            else
+                -- Rebuilt when the personal tab is shown again (see SwitchTab).
+                BlueprintManager._personalListDirty = true
+            end
+
+            ReleaseLookup(lookupToken)
+            if BlueprintManager.OnPersonalLibraryUpdated then
+                BlueprintManager.OnPersonalLibraryUpdated()
+            end
+        end
     else
         print("Failed to fetch blueprints")
+        BlueprintManager._pendingScrollRestore = nil
+        ReleaseLookup(lookupToken)
     end
 end
 
 function BlueprintManager.FetchBlueprintData(isUpdating)
-    sendAddonCmd("lo blueprint ",function(IsCommandSuccessful,replies) parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating) end)
+    QueueLookup("personal", function(token)
+        sendAddonCmd("lo blueprint ",function(IsCommandSuccessful,replies) parseBlueprintResponse(IsCommandSuccessful,replies,isUpdating,nil,token) end)
+    end, function()
+        BlueprintManager._pendingScrollRestore = nil
+    end)
 end
 
 local function rotateTexture(texture, orientation)
@@ -1628,6 +2215,10 @@ local function rotateTexture(texture, orientation)
         texture:SetRotation(math.rad(-90))
     elseif orientation == "left" then
         texture:SetRotation(math.rad(90))
+    elseif orientation == "down" then
+        texture:SetRotation(math.rad(180))
+    else
+        texture:SetRotation(0) -- Default orientation (up)
     end
 end
 
@@ -1953,8 +2544,8 @@ local function OpenTagManagerUI()
     end
 
     BlueprintManager.tagManager = CreateFrame("Frame", nil, BlueprintManager.mainFrame ,"PortraitFrameTemplate")
-    ButtonFrameTemplateMinimizable_HidePortrait(BlueprintManager.tagManager)
-    NineSliceUtil.ApplyLayoutByName(BlueprintManager.tagManager.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+    -- Epsilon Always framing (stays docked to the main window, so no drag bar)
+    BlueprintManager.ApplyAlwaysFrame(BlueprintManager.tagManager, "Tag Manager")
 
     BlueprintManager.tagManager.bgTexture = BlueprintManager.tagManager:CreateTexture(nil, "BACKGROUND")
     BlueprintManager.tagManager.bgTexture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/ninesplice/ManagerBG.blp")
@@ -1963,18 +2554,6 @@ local function OpenTagManagerUI()
 
     EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(BlueprintManager.tagManager, BlueprintManager.tagManager.bgTexture)
 
-    local f = BlueprintManager.tagManager
-    local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
-    local color = CreateColorFromHexString("FF3d2145")
-    titleBgColor:SetPoint("TOPLEFT", f.TitleBg)
-    titleBgColor:SetPoint("BOTTOMRIGHT", f.TitleBg, -0, 0)
-    titleBgColor:SetColorTexture(color:GetRGBA())
-    f.TitleBgColor = titleBgColor
-    local r,g,b = color:GetRGB()
-    f.TitleBg:SetVertexColor(r,g,b, 1)
-
-    f.TitleText:SetText("Tag Manager")
-    f.TitleText:SetPoint("LEFT", 80, 0) -- Fix title text position with no portrait
 
     BlueprintManager.tagManager:SetSize(325, 300)
     BlueprintManager.tagManager:SetPoint("BOTTOMLEFT", BlueprintManager.mainFrame, "BOTTOMRIGHT", 5, 0)
@@ -2089,11 +2668,19 @@ local function OpenTagManagerUI()
         updateCreateTagButtonIcon(tagObject, createTagButton)
     end)
 
+    -- Separator: an invisible 2px anchor line (the tag list and filter box are positioned from it) with
+    -- EpsilonLib's page break art centred on it (EpsilonLib\Resources\ViewerPageBreak: a gold line with a soft
+    -- shadow either side, visible x 7..504 of 512, drawn at half its 32px height).
     local lineTexture =BlueprintManager.tagManager:CreateTexture(nil, "ARTWORK")
-    
-    lineTexture:SetColorTexture(RGBAToNormalized(217,201,178,255)) -- White color with 50% opacity
     lineTexture:SetSize(200, 2)
     lineTexture:SetPoint("TOP", editBox, "BOTTOM", 0, -50)
+
+    local pageBreak = BlueprintManager.tagManager:CreateTexture(nil, "ARTWORK")
+    pageBreak:SetTexture("Interface/AddOns/EpsilonLib/Resources/ViewerPageBreak")
+    pageBreak:SetTexCoord(7 / 512, 504 / 512, 0, 1)
+    pageBreak:SetSize(290, 16)
+    pageBreak:SetPoint("CENTER", lineTexture, "CENTER", 0, 0)
+    BlueprintManager.tagManager.pageBreak = pageBreak
 
     createTagList(lineTexture)
 
@@ -2205,18 +2792,34 @@ local function OpenTagManagerUI()
     
 end
 
-function BlueprintManager.createPanelForFiltering()
+function BlueprintManager.createPanelForFiltering(mode)
+    mode = mode or BlueprintManager.currentTab
+    if mode ~= "personnal" and mode ~= "shared" then
+        return
+    end
+
+    if BlueprintManager.currentTab ~= mode then
+        return
+    end
+
     if BlueprintManager.filterPanel then
-        if BlueprintManager.filterPanel:IsShown() then
+        if BlueprintManager.filterPanel:IsShown() and BlueprintManager.filterPanelMode == mode then
             BlueprintManager.filterPanel:Hide()
             BlueprintManager.filterPanel = nil
+            BlueprintManager.filterPanelMode = nil
             return
+        else
+            BlueprintManager.filterPanel:Hide()
+            BlueprintManager.filterPanel = nil
+            BlueprintManager.filterPanelMode = nil
         end
     end
 
+    BlueprintManager.filterPanelMode = mode
+
     BlueprintManager.filterPanel = CreateFrame("Frame", nil, BlueprintManager.mainFrame,"PortraitFrameTemplate")
-    ButtonFrameTemplateMinimizable_HidePortrait(BlueprintManager.filterPanel)
-    NineSliceUtil.ApplyLayoutByName(BlueprintManager.filterPanel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+    -- Epsilon Always framing (stays docked to the main window, so no drag bar)
+    BlueprintManager.ApplyAlwaysFrame(BlueprintManager.filterPanel, mode == "shared" and "Shared Search" or "Filtering panel", { legacyTitleX = 30 })
     
     BlueprintManager.filterPanel:SetSize(180, 150)
     BlueprintManager.filterPanel:SetPoint("TOPRIGHT", BlueprintManager.mainFrame, "TOPLEFT", 0, -40)
@@ -2228,18 +2831,29 @@ function BlueprintManager.createPanelForFiltering()
 
     EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(BlueprintManager.filterPanel, BlueprintManager.filterPanel.bgTexture)
 
-    local f = BlueprintManager.filterPanel
-    local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
-    local color = CreateColorFromHexString("FF3d2145")
-    titleBgColor:SetPoint("TOPLEFT", f.TitleBg)
-    titleBgColor:SetPoint("BOTTOMRIGHT", f.TitleBg, -0, 0)
-    titleBgColor:SetColorTexture(color:GetRGBA())
-    f.TitleBgColor = titleBgColor
-    local r,g,b = color:GetRGB()
-    f.TitleBg:SetVertexColor(r,g,b, 1)
 
-    f.TitleText:SetText("Filtering panel")
-    f.TitleText:SetPoint("LEFT", 30, 0) -- Fix title text position with no portrait
+    if mode == "shared" then
+        local searchBox = CreateFrame("EditBox", nil, BlueprintManager.filterPanel, "InputBoxTemplate")
+        searchBox:SetSize(120, 24)
+        searchBox:SetPoint("TOP", BlueprintManager.filterPanel, "TOP", 0, -55)
+        searchBox:SetAutoFocus(false)
+        searchBox:SetFontObject("GameFontHighlight")
+        searchBox:SetText(BlueprintManager.sharedFilterText or "")
+
+        local searchLabel = BlueprintManager.filterPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        searchLabel:SetPoint("BOTTOM", searchBox, "TOP", 0, 2)
+        searchLabel:SetText("Filter Name/Creator")
+
+        searchBox:SetScript("OnTextChanged", function(self)
+            BlueprintManager.ApplySharedFilter(self:GetText())
+        end)
+
+        searchBox:SetScript("OnEscapePressed", function(self)
+            self:ClearFocus()
+        end)
+
+        return
+    end
 
     -- Zone de recherche textuelle
     local searchBox = CreateFrame("EditBox", nil, BlueprintManager.filterPanel, "InputBoxTemplate")
@@ -2328,6 +2942,1158 @@ function BlueprintManager.createPanelForFiltering()
 
 end
 
+local function CreateTabButton(parent, text, tabId, xOffset)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(155, 52)
+    button:SetPoint("BOTTOMLEFT",parent,"BOTTOMLEFT", xOffset, -40)
+
+    button.background = button:CreateTexture(nil, "BACKGROUND")
+    button.background:SetTexture("Interface/AddOns/" .. addonName .. "/assets/EpsiIndexTab.blp")
+    button.background:SetAllPoints()
+    rotateTexture(button.background, "down")
+
+    button.highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    button.highlight:SetTexture("Interface/AddOns/" .. addonName .. "/assets/EpsiIndexTabHover.blp")
+    button.highlight:SetAllPoints()
+    rotateTexture(button.highlight, "down")
+
+    button.selectedHighlight = button:CreateTexture(nil, "OVERLAY")
+    button.selectedHighlight:SetTexture("Interface/AddOns/" .. addonName .. "/assets/EpsiIndexTabHighlight.blp")
+    button.selectedHighlight:SetAllPoints()
+    rotateTexture(button.selectedHighlight, "down")
+    button.selectedHighlight:Hide()
+    
+
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    button.label:SetPoint("CENTER", 0, 0)
+    button.label:SetText(text)
+
+    button:SetScript("OnLeave", function(self)
+        SetTabButtonActiveVisual(self, BlueprintManager.currentTab == tabId)
+    end)
+
+    button:SetScript("OnClick", function()
+        BlueprintManager.SwitchTab(tabId)
+    end)
+
+    return button
+end
+
+local function InitializeTabs(parent)
+    BlueprintManager.tabs.personnal = CreateFrame("Frame", nil, parent)
+    BlueprintManager.tabs.personnal:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    BlueprintManager.tabs.personnal:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+
+    BlueprintManager.tabs.shared = CreateFrame("Frame", nil, parent)
+    BlueprintManager.tabs.shared:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    BlueprintManager.tabs.shared:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+
+    BlueprintManager.tabs.public = CreateFrame("Frame", nil, parent)
+    BlueprintManager.tabs.public:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    BlueprintManager.tabs.public:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+end
+
+local function BuildSharedListFromMap()
+    local rebuilt = {}
+    for _, entry in pairs(BlueprintManagerData.sharedBlueprint or {}) do
+        table.insert(rebuilt, entry)
+    end
+
+    SortSharedEntriesInPlace(rebuilt)
+
+    -- The map is pruned after each full fetch, so it is the truth: an empty map means nothing is shared.
+    BlueprintManager.sharedList = rebuilt
+    return #rebuilt
+end
+
+local function UpsertSharedBlueprint(id, name, objectCount, creator, dateOfCreation)
+    BlueprintManagerData.sharedBlueprint = BlueprintManagerData.sharedBlueprint or {}
+    local existing = BlueprintManagerData.sharedBlueprint[id]
+    if existing then
+        existing.blueprintId = id
+        existing.blueprintName = name
+        existing.blueprintObjectCount = tonumber(objectCount) or 0
+        existing.creator = creator
+        existing.dateOfCreation = dateOfCreation
+        -- on garde existing.icon / existing.description / existing.tags
+    else
+        -- Icon/tags aren't tracked by the server; use whatever was received via group share, if any.
+        local icon, tags = GetReceivedShareMeta(id)
+        BlueprintManagerData.sharedBlueprint[id] = {
+            blueprintId = id,
+            blueprintName = name,
+            blueprintObjectCount = tonumber(objectCount) or 0,
+            creator = creator,
+            dateOfCreation = dateOfCreation,
+            icon = icon,
+            description = "",
+            tags = tags,
+        }
+    end
+end
+
+local function ParseSharedBlueprintImportResponse(success, replies, seenIds, lookupToken)
+    if not IsLookupCurrent(lookupToken) then
+        return
+    end
+
+    if not success or not replies then
+        print("Failed to fetch shared blueprints")
+        ReleaseLookup(lookupToken)
+        return
+    end
+
+    seenIds = seenIds or {}
+    local needsContinuation = false
+
+    for _, replyRaw in ipairs(replies) do
+        local reply = SanitizeAddonMessage(replyRaw)
+
+        if reply:find("Enter %.lookup next to view the next 50 results%.", 1, false) then
+            needsContinuation = true
+
+        elseif not reply:find("fetched", 1, true) then
+            local line = reply:gsub("^%s+", ""):gsub("%s+$", "")
+
+            if line:find("You have reached the end of your lookup", 1, true) then
+            else
+                -- Very permissive parse: handles spacing/hyphen variations from server output.
+                local id, name = line:match("(%d+).-%[(.+)%]")
+                local objectCount = line:match("#%s*(%d+)%s*object")
+                local creator = line:match("Created by:%s*(.-)%s+on%s+%d%d%d%d%-%d%d%-%d%d")
+                local dateOfCreation = line:match("(%d%d%d%d%-%d%d%-%d%d)")
+
+                if id and name then
+                    seenIds[id] = true
+                    UpsertSharedBlueprint(
+                        id,
+                        name,
+                        objectCount or 0,
+                        creator or "Unknown",
+                        dateOfCreation or "Unknown"
+                    )
+                end
+            end
+        end
+    end
+
+    if needsContinuation then
+        sendAddonCmd("lookup next", function(nextSuccess, nextReplies)
+            ParseSharedBlueprintImportResponse(nextSuccess, nextReplies, seenIds, lookupToken)
+        end, false)
+        return
+    end
+
+    -- Full listing received: drop entries that are no longer shared with us.
+    for id in pairs(BlueprintManagerData.sharedBlueprint or {}) do
+        if not seenIds[id] then
+            local removed = BlueprintManagerData.sharedBlueprint[id]
+            BlueprintManagerData.sharedBlueprint[id] = nil
+            if BlueprintManager.sharedSelectedEntry == removed then
+                BlueprintManager.sharedSelectedEntry = nil
+                if BlueprintManager.RenderSharedDetails then
+                    BlueprintManager.RenderSharedDetails(nil)
+                end
+            end
+        end
+    end
+    ReleaseLookup(lookupToken)
+
+    BuildSharedListFromMap()
+    if BlueprintManager.sharedFilterText and BlueprintManager.sharedFilterText ~= "" then
+        BlueprintManager.ApplySharedFilter(BlueprintManager.sharedFilterText)
+    elseif BlueprintManager.currentTab == "shared" and BlueprintManager.RenderSharedList then
+        BlueprintManager.RenderSharedList()
+    end
+end
+
+function BlueprintManager.FetchSharedBlueprintData()
+    QueueLookup("shared", function(token)
+        sendAddonCmd("lo blueprintimport", function(success, replies)
+            ParseSharedBlueprintImportResponse(success, replies, nil, token)
+        end, false)
+    end)
+end
+
+local function IsBlueprintInPersonalLibrary(blueprintId)
+    if not blueprintId then return false end
+    for _, blueprint in ipairs(BlueprintManagerData.blueprint) do
+        if blueprint.blueprintId == blueprintId then
+            return true
+        end
+    end
+    return false
+end
+
+local function AddBlueprintToPersonalLibrary(entry)
+    if not entry or IsBlueprintInPersonalLibrary(entry.blueprintId) then
+        return
+    end
+    table.insert(BlueprintManagerData.blueprint, {
+        blueprintId = entry.blueprintId,
+        blueprintName = entry.blueprintName,
+        blueprintObjectCount = entry.blueprintObjectCount,
+        creator = entry.creator,
+        dateOfCreation = entry.dateOfCreation,
+        description = entry.description or "",
+        icon = entry.icon or "",
+        tags = entry.tags or {},
+    })
+    if BlueprintManager.currentTab == "personnal" then
+        BlueprintManager.RefreshLeftPanelKeepOffset()
+    end
+end
+
+-- Mouse stays enabled when disabled so the tooltip can explain why; OnClick checks button.disabled.
+-- The tooltip hook is registered once at creation, only the text changes here.
+local function SetImportButtonState(button, enabled, tooltipText)
+    if not button then return end
+    if enabled then
+        button.disabled = nil
+        button.icon:SetVertexColor(1, 1, 1, 1)
+    else
+        button.disabled = true
+        button.icon:SetVertexColor(0.4, 0.4, 0.4, 1)
+    end
+    button.tooltipText = tooltipText
+end
+
+local function HandleImportResponse(entry, renderDetailsFn)
+    return function(success, replies)
+        if success and replies then
+            for _, replyRaw in ipairs(replies) do
+                print(SanitizeAddonMessage(replyRaw))
+            end
+            -- Optimistic local copy (keeps the shared icon/tags), then re-fetch the personal list:
+            -- the server stays the truth (failed import or different id => the local copy is pruned).
+            AddBlueprintToPersonalLibrary(entry)
+            BlueprintManager.FetchBlueprintData()
+        else
+            print("Failed to import blueprint.")
+        end
+        if renderDetailsFn then
+            renderDetailsFn(entry)
+        end
+    end
+end
+
+-- Called once a full personal fetch has been applied: re-evaluate "already owned" on the other tabs.
+function BlueprintManager.OnPersonalLibraryUpdated()
+    if BlueprintManager.currentTab == "shared" and BlueprintManager.sharedSelectedEntry then
+        BlueprintManager.RenderSharedDetails(BlueprintManager.sharedSelectedEntry)
+    elseif BlueprintManager.currentTab == "public" and BlueprintManager.publicSelectedEntry then
+        BlueprintManager.RenderPublicDetails(BlueprintManager.publicSelectedEntry)
+    end
+end
+
+function BlueprintManager.RenderSharedDetails(entry)
+    local tab = BlueprintManager.tabs and BlueprintManager.tabs.shared
+    if not tab or not tab.detailPanel then
+        return
+    end
+
+    if not entry then
+        tab.detailTitle:SetText("No blueprint selected")
+        tab.detailMeta:SetText("")
+        tab.detailDesc:SetText("Select a shared blueprint from the list.")
+        tab.detailIcon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+        if tab.spawnButton then
+            tab.spawnButton:Hide()
+        end
+        if tab.importButton then
+            tab.importButton:Hide()
+        end
+        return
+    end
+
+    tab.detailTitle:SetText(entry.blueprintName or "Unknown")
+    tab.detailMeta:SetText("By " .. (entry.creator or "?") .. " | " .. tostring(entry.blueprintObjectCount or 0) .. " objects | " .. (entry.dateOfCreation or "?"))
+    tab.detailDesc:SetText((entry.description and entry.description ~= "") and entry.description or "No description.")
+    tab.detailIcon:SetTexture((entry.icon and entry.icon ~= "") and entry.icon or "Interface\\Icons\\inv_mechagon_blueprints")
+    if tab.spawnButton then
+        tab.spawnButton:Show()
+    end
+    if tab.importButton then
+        tab.importButton:Show()
+        local alreadyOwned = IsBlueprintInPersonalLibrary(entry.blueprintId)
+        SetImportButtonState(tab.importButton, not alreadyOwned,
+            alreadyOwned and "Already in your personal library" or "Import the selected shared blueprint into your library")
+    end
+end
+
+function BlueprintManager.ApplySharedFilter(filterText)
+    local normalizedFilter = string.lower((filterText or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    BlueprintManager.sharedFilterText = normalizedFilter
+
+    if normalizedFilter == "" then
+        BlueprintManager.sharedFilteredList = nil
+    else
+        local filtered = {}
+        for _, entry in ipairs(BlueprintManager.sharedList or {}) do
+            local name = string.lower(entry.blueprintName or "")
+            local creator = string.lower(entry.creator or "")
+            if name:find(normalizedFilter, 1, true) or creator:find(normalizedFilter, 1, true) then
+                table.insert(filtered, entry)
+            end
+        end
+        BlueprintManager.sharedFilteredList = filtered
+    end
+
+    local sharedTab = BlueprintManager.tabs and BlueprintManager.tabs.shared
+    if sharedTab and sharedTab.scrollFrame then
+        if FauxScrollFrame_SetOffset then
+            FauxScrollFrame_SetOffset(sharedTab.scrollFrame, 0)
+        else
+            sharedTab.scrollFrame.offset = 0
+        end
+    end
+
+    if BlueprintManager.sharedSelectedEntry and BlueprintManager.sharedFilteredList then
+        local stillVisible = false
+        for _, entry in ipairs(BlueprintManager.sharedFilteredList) do
+            if entry == BlueprintManager.sharedSelectedEntry then
+                stillVisible = true
+                break
+            end
+        end
+        if not stillVisible then
+            BlueprintManager.sharedSelectedEntry = nil
+            BlueprintManager.RenderSharedDetails(nil)
+        end
+    end
+
+    BlueprintManager.RenderSharedList()
+end
+
+function BlueprintManager.RenderSharedList()
+    local tab = BlueprintManager.tabs and BlueprintManager.tabs.shared
+    if not tab or not tab.rows or not tab.scrollFrame then
+        return
+    end
+
+    local hasFilter = BlueprintManager.sharedFilterText and BlueprintManager.sharedFilterText ~= ""
+    local list = hasFilter and (BlueprintManager.sharedFilteredList or {}) or (BlueprintManager.sharedList or {})
+    local numEntries = #list
+    if numEntries == 0 and not hasFilter then
+        numEntries = BuildSharedListFromMap()
+        list = BlueprintManager.sharedList or {}
+    end
+
+    if numEntries == 0 then
+        for i = 1, 10 do
+            if tab.rows[i] then
+                tab.rows[i].entry = nil
+                tab.rows[i]:Hide()
+            end
+        end
+        if hasFilter then
+            BlueprintManager.RenderSharedDetails(nil)
+            if tab.detailDesc then
+                tab.detailDesc:SetText("No matching shared blueprints.")
+            end
+        end
+        return
+    end
+
+    local rowHeight = 38
+    local visibleRows = 10
+
+    FauxScrollFrame_Update(tab.scrollFrame, numEntries, visibleRows, rowHeight)
+
+    local offset = FauxScrollFrame_GetOffset(tab.scrollFrame) or 0
+    local maxOffset = math.max(0, numEntries - visibleRows)
+    if offset > maxOffset then
+        offset = maxOffset
+    elseif offset < 0 then
+        offset = 0
+    end
+
+    if FauxScrollFrame_SetOffset then
+        FauxScrollFrame_SetOffset(tab.scrollFrame, offset)
+    else
+        tab.scrollFrame.offset = offset
+    end
+
+    for i = 1, visibleRows do
+        local index = offset + i
+        local row = tab.rows[i]
+        local entry = list[index]
+
+        if entry then
+            row.entry = entry
+            row.icon:SetTexture((entry.icon and entry.icon ~= "") and entry.icon or "Interface\\Icons\\inv_mechagon_blueprints")
+            TruncateTextToWidth(entry.blueprintName or "Unknown", row.nameText, 200)
+            local meta = (entry.creator or "?") .. " | " .. tostring(entry.blueprintObjectCount or 0) .. " obj | " .. (entry.dateOfCreation or "?")
+            TruncateTextToWidth(meta, row.metaText, 155)
+
+            if BlueprintManager.sharedSelectedEntry == entry then
+                row.background:SetVertexColor(0.6, 0.75, 1, 1)
+            else
+                row.background:SetVertexColor(1, 1, 1, 1)
+            end
+
+            row:Show()
+        else
+            row.entry = nil
+            row:Hide()
+        end
+    end
+end
+
+-- // Public blueprint search: no auto-fetch, results only come from an explicit search.
+function BlueprintManager.SetPublicSearchInProgress(inProgress)
+    BlueprintManager._publicSearchInProgress = inProgress
+
+    local tab = BlueprintManager.tabs and BlueprintManager.tabs.public
+    if not tab then return end
+
+    -- The search button keeps the mouse so its tooltip can say why it's unavailable;
+    -- SearchPublicBlueprints itself refuses to start while a search is in progress.
+    if inProgress then
+        if tab.searchBox then disableInteraction(tab.searchBox) end
+        if tab.searchButton then
+            tab.searchButton.texture:SetVertexColor(0.4, 0.4, 0.4, 1)
+            tab.searchButton.tooltipText = "A search is already in progress"
+        end
+    else
+        if tab.searchBox then enableInteraction(tab.searchBox) end
+        if tab.searchButton then
+            tab.searchButton.texture:SetVertexColor(1, 1, 1, 1)
+            tab.searchButton.tooltipText = "Search public blueprints by name"
+        end
+    end
+end
+
+local function ParsePublicBlueprintResponse(success, replies, lookupToken)
+    if not IsLookupCurrent(lookupToken) then
+        return
+    end
+
+    if not success or not replies then
+        print("Failed to search public blueprints")
+        ReleaseLookup(lookupToken)
+        BlueprintManager.SetPublicSearchInProgress(false)
+        return
+    end
+
+    local needsContinuation = false
+
+    for _, replyRaw in ipairs(replies) do
+        local reply = SanitizeAddonMessage(replyRaw)
+
+        if reply:find("Enter %.lookup next to view the next 50 results%.", 1, false) then
+            needsContinuation = true
+
+        elseif not reply:find("fetched", 1, true) then
+            local line = reply:gsub("^%s+", ""):gsub("%s+$", "")
+
+            if line:find("You have reached the end of your lookup", 1, true) then
+            else
+                -- Very permissive parse: handles spacing/hyphen variations from server output.
+                local id, name = line:match("(%d+).-%[(.+)%]")
+                local objectCount = line:match("#%s*(%d+)%s*object")
+                local creator = line:match("Created by:%s*(.-)%s+on%s+%d%d%d%d%-%d%d%-%d%d")
+                local dateOfCreation = line:match("(%d%d%d%d%-%d%d%-%d%d)")
+
+                if id and name then
+                    -- Icon/tags aren't tracked by the server; reuse whatever a group share sent us, if any.
+                    local icon, tags = GetReceivedShareMeta(id)
+                    table.insert(BlueprintManager.publicList, {
+                        blueprintId = id,
+                        blueprintName = name,
+                        blueprintObjectCount = tonumber(objectCount) or 0,
+                        creator = creator or "Unknown",
+                        dateOfCreation = dateOfCreation or "Unknown",
+                        icon = icon,
+                        description = "",
+                        tags = tags,
+                    })
+                end
+            end
+        end
+    end
+
+    if needsContinuation then
+        sendAddonCmd("lookup next", function(nextSuccess, nextReplies)
+            ParsePublicBlueprintResponse(nextSuccess, nextReplies, lookupToken)
+        end, false)
+    else
+        ReleaseLookup(lookupToken)
+        BlueprintManager.SetPublicSearchInProgress(false)
+    end
+
+    if BlueprintManager.RenderPublicList then
+        BlueprintManager.RenderPublicList()
+    end
+end
+
+function BlueprintManager.SearchPublicBlueprints(searchText)
+    if BlueprintManager._publicSearchInProgress then
+        return
+    end
+
+    searchText = (searchText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+    BlueprintManager.publicList = {}
+    BlueprintManager.publicSelectedEntry = nil
+    if BlueprintManager.RenderPublicDetails then
+        BlueprintManager.RenderPublicDetails(nil)
+    end
+    if BlueprintManager.RenderPublicList then
+        BlueprintManager.RenderPublicList()
+    end
+
+    if searchText == "" then
+        return
+    end
+
+    BlueprintManager.SetPublicSearchInProgress(true)
+    QueueLookup("public", function(token)
+        sendAddonCmd("lo blueprintpublic "..searchText, function(success, replies)
+            ParsePublicBlueprintResponse(success, replies, token)
+        end, false)
+    end, function()
+        BlueprintManager.SetPublicSearchInProgress(false)
+    end)
+end
+    
+function BlueprintManager.RenderPublicDetails(entry)
+    local tab = BlueprintManager.tabs and BlueprintManager.tabs.public
+    if not tab or not tab.detailPanel then
+        return
+    end
+
+    if not entry then
+        tab.detailTitle:SetText("No blueprint selected")
+        tab.detailMeta:SetText("")
+        tab.detailDesc:SetText("Search for a public blueprint above and select a result.")
+        tab.detailIcon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+        if tab.spawnButton then
+            tab.spawnButton:Hide()
+        end
+        if tab.importButton then
+            tab.importButton:Hide()
+        end
+        return
+    end
+
+    tab.detailTitle:SetText(entry.blueprintName or "Unknown")
+    tab.detailMeta:SetText("By " .. (entry.creator or "?") .. " | " .. tostring(entry.blueprintObjectCount or 0) .. " objects | " .. (entry.dateOfCreation or "?"))
+    tab.detailDesc:SetText((entry.description and entry.description ~= "") and entry.description or "No description.")
+    tab.detailIcon:SetTexture((entry.icon and entry.icon ~= "") and entry.icon or "Interface\\Icons\\inv_mechagon_blueprints")
+    if tab.spawnButton then
+        tab.spawnButton:Show()
+    end
+    if tab.importButton then
+        tab.importButton:Show()
+        local alreadyOwned = IsBlueprintInPersonalLibrary(entry.blueprintId)
+        SetImportButtonState(tab.importButton, not alreadyOwned,
+            alreadyOwned and "Already in your personal library" or "Import the selected public blueprint into your library")
+    end
+end
+
+function BlueprintManager.RenderPublicList()
+    local tab = BlueprintManager.tabs and BlueprintManager.tabs.public
+    if not tab or not tab.rows or not tab.scrollFrame then
+        return
+    end
+
+    local list = BlueprintManager.publicList or {}
+    local numEntries = #list
+
+    if numEntries == 0 then
+        FauxScrollFrame_Update(tab.scrollFrame, 0, 10, 38)
+        for i = 1, 10 do
+            if tab.rows[i] then
+                tab.rows[i].entry = nil
+                tab.rows[i]:Hide()
+            end
+        end
+        return
+    end
+
+    local rowHeight = 38
+    local visibleRows = 10
+
+    FauxScrollFrame_Update(tab.scrollFrame, numEntries, visibleRows, rowHeight)
+
+    local offset = FauxScrollFrame_GetOffset(tab.scrollFrame) or 0
+    local maxOffset = math.max(0, numEntries - visibleRows)
+    if offset > maxOffset then
+        offset = maxOffset
+    elseif offset < 0 then
+        offset = 0
+    end
+
+    if FauxScrollFrame_SetOffset then
+        FauxScrollFrame_SetOffset(tab.scrollFrame, offset)
+    else
+        tab.scrollFrame.offset = offset
+    end
+
+    for i = 1, visibleRows do
+        local index = offset + i
+        local row = tab.rows[i]
+        local entry = list[index]
+
+        if entry then
+            row.entry = entry
+            row.icon:SetTexture((entry.icon and entry.icon ~= "") and entry.icon or "Interface\\Icons\\inv_mechagon_blueprints")
+            TruncateTextToWidth(entry.blueprintName or "Unknown", row.nameText, 200)
+            local meta = (entry.creator or "?") .. " | " .. tostring(entry.blueprintObjectCount or 0) .. " obj | " .. (entry.dateOfCreation or "?")
+            TruncateTextToWidth(meta, row.metaText, 155)
+
+            if BlueprintManager.publicSelectedEntry == entry then
+                row.background:SetVertexColor(0.6, 0.75, 1, 1)
+            else
+                row.background:SetVertexColor(1, 1, 1, 1)
+            end
+
+            row:Show()
+        else
+            row.entry = nil
+            row:Hide()
+        end
+    end
+end
+
+local function BuildSharedTabContents()
+    local sharedTab = BlueprintManager.tabs.shared
+    if not sharedTab then
+        return
+    end
+
+    sharedTab.listPanel = CreateFrame("Frame", nil, sharedTab)
+    sharedTab.listPanel:SetSize(410, 380)
+    sharedTab.listPanel:SetPoint("TOPLEFT", 15, -55)
+
+    sharedTab.scrollFrame = CreateFrame("ScrollFrame", "BlueprintManagerSharedScrollFrame", sharedTab.listPanel, "FauxScrollFrameTemplate")
+    sharedTab.scrollFrame:SetPoint("TOPLEFT", 0, 0)
+    sharedTab.scrollFrame:SetPoint("BOTTOMRIGHT", -24, 0)
+
+    sharedTab.scrollFrame.ScrollBar:SetPoint("TOPLEFT", sharedTab.scrollFrame, "TOPRIGHT", 6, -16)
+    sharedTab.scrollFrame.ScrollBar:SetPoint("BOTTOMLEFT", sharedTab.scrollFrame, "BOTTOMRIGHT", 6, 16)
+    sharedTab.scrollFrame.ScrollBar:SetFrameStrata("HIGH")
+    sharedTab.scrollFrame.ScrollBar:Show()
+
+    local searchButton = CreateFrame("Button", nil, sharedTab.listPanel)
+    searchButton:SetSize(25, 25)
+    searchButton:SetPoint("BOTTOMLEFT", sharedTab.scrollFrame, "TOPLEFT", -10, 6)
+    searchButton.texture = searchButton:CreateTexture(nil, "OVERLAY")
+    searchButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMSearchButton.blp")
+    searchButton.texture:SetPoint("CENTER", searchButton, "CENTER", 0, 0)
+    searchButton.texture:SetSize(25, 25)
+
+    searchButton:SetScript("OnEnter", function(self)
+        self.texture:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    searchButton:SetScript("OnLeave", function(self)
+        self.texture:SetVertexColor(1, 1, 1, 1)
+    end)
+    searchButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    searchButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    searchButton:SetScript("OnClick", function()
+        BlueprintManager.createPanelForFiltering("shared")
+    end)
+
+    BlueprintManager.RegisterTooltip(searchButton, "Open the shared search panel")
+
+    local refreshButton = CreateFrame("Button", nil, sharedTab.listPanel)
+    refreshButton:SetSize(25, 25)
+    refreshButton:SetPoint("LEFT", searchButton, "RIGHT", 4, 0)
+    refreshButton.texture = refreshButton:CreateTexture(nil, "OVERLAY")
+    refreshButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMRefreshButton.blp")
+    refreshButton.texture:SetPoint("CENTER", refreshButton, "CENTER", 0, 0)
+    refreshButton.texture:SetSize(25, 25)
+
+    refreshButton:SetScript("OnEnter", function(self)
+        self.texture:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    refreshButton:SetScript("OnLeave", function(self)
+        self.texture:SetVertexColor(1, 1, 1, 1)
+    end)
+    refreshButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    refreshButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    refreshButton:SetScript("OnClick", function()
+        BlueprintManager.FetchSharedBlueprintData()
+    end)
+
+    BlueprintManager.RegisterTooltip(refreshButton, "Refetch shared blueprints")
+
+    sharedTab.orderingDropdown = CreateSharedOrderingDropdown(sharedTab.listPanel, refreshButton)
+    BlueprintManager.RegisterTooltip(sharedTab.orderingDropdown, "Select sorting mode for shared blueprints")
+
+    
+
+    sharedTab.scrollFrame:SetScript("OnVerticalScroll", function(self, offset)
+        FauxScrollFrame_OnVerticalScroll(self, offset, 38, function()
+            BlueprintManager.RenderSharedList()
+        end)
+    end)
+
+    local content = CreateFrame("Frame", nil, sharedTab.listPanel)
+    content:SetSize(386, 380)
+    content:SetPoint("TOPLEFT", 0, 0)
+    content:Show()
+
+    local rowHeight = 38
+    local visibleRows = 10
+
+    sharedTab.rows = {}
+    for i = 1, visibleRows do
+        local row = CreateFrame("Button", "SharedBlueprintFrame"..i, content)
+        row:SetSize(382, rowHeight - 2)
+        row:SetPoint("TOPLEFT", 0, -((i - 1) * rowHeight))
+
+        row.background = row:CreateTexture(nil, "BACKGROUND")
+        row.background:SetTexture("Interface/AddOns/"..addonName.."/assets/BlueprintManagerFrameBackground.blp")
+        row.background:SetTexCoord(77/512, (77+360)/512, 26/128, (26+78)/128)
+        row.background:SetAllPoints()
+
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(24, 24)
+        row.icon:SetPoint("LEFT", 8, 0)
+        row.icon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+
+        row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.nameText:SetPoint("LEFT", 38, 0)
+        row.nameText:SetWidth(205)
+        row.nameText:SetJustifyH("LEFT")
+        row.nameText:SetWordWrap(false)
+
+        row.metaText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.metaText:SetPoint("RIGHT", -10, 0)
+        row.metaText:SetWidth(155)
+        row.metaText:SetJustifyH("RIGHT")
+
+        row:SetScript("OnEnter", function(self)
+            if BlueprintManager.sharedSelectedEntry ~= self.entry then
+                self.background:SetVertexColor(0.8, 0.85, 1, 1)
+            end
+        end)
+
+        row:SetScript("OnLeave", function(self)
+            if BlueprintManager.sharedSelectedEntry == self.entry then
+                self.background:SetVertexColor(0.6, 0.75, 1, 1)
+            else
+                self.background:SetVertexColor(1, 1, 1, 1)
+            end
+        end)
+
+        row:SetScript("OnClick", function(self)
+            BlueprintManager.sharedSelectedEntry = self.entry
+            BlueprintManager.RenderSharedDetails(self.entry)
+            BlueprintManager.RenderSharedList()
+        end)
+
+        sharedTab.rows[i] = row
+    end
+
+    sharedTab.detailPanel = CreateFrame("Frame", nil, sharedTab)
+    sharedTab.detailPanel:SetSize(175, 360)
+    sharedTab.detailPanel:SetPoint("TOPRIGHT", -15, -55)
+
+    sharedTab.detailIcon = sharedTab.detailPanel:CreateTexture(nil, "ARTWORK")
+    sharedTab.detailIcon:SetSize(56, 56)
+    sharedTab.detailIcon:SetPoint("TOP", 0, -35)
+    sharedTab.detailIcon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+
+    sharedTab.detailTitle = sharedTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    sharedTab.detailTitle:SetPoint("TOPLEFT", 0, -101)
+    sharedTab.detailTitle:SetWidth(175)
+    sharedTab.detailTitle:SetJustifyH("LEFT")
+
+    sharedTab.detailMeta = sharedTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sharedTab.detailMeta:SetPoint("TOPLEFT", 0, -129)
+    sharedTab.detailMeta:SetWidth(175)
+    sharedTab.detailMeta:SetJustifyH("LEFT")
+
+    sharedTab.detailDesc = sharedTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sharedTab.detailDesc:SetPoint("TOPLEFT", 0, -181)
+    sharedTab.detailDesc:SetWidth(175)
+    sharedTab.detailDesc:SetJustifyH("LEFT")
+    sharedTab.detailDesc:SetJustifyV("TOP")
+
+    sharedTab.spawnButton = CreateFrame("Button", nil, sharedTab.detailPanel)
+    sharedTab.spawnButton:SetSize(25, 25)
+    sharedTab.spawnButton:SetPoint("TOP", sharedTab.detailPanel, "TOP", -15, -5)
+    sharedTab.spawnButton.icon = sharedTab.spawnButton:CreateTexture(nil, "OVERLAY")
+    sharedTab.spawnButton.icon:SetTexture("Interface\\AddOns\\BlueprintManager\\assets\\buttons\\BPMAddButton.blp")
+    sharedTab.spawnButton.icon:SetAllPoints()
+
+    sharedTab.spawnButton:SetScript("OnEnter", function(self)
+        self.icon:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    sharedTab.spawnButton:SetScript("OnLeave", function(self)
+        self.icon:SetVertexColor(1, 1, 1, 1)
+    end)
+    sharedTab.spawnButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    sharedTab.spawnButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    sharedTab.spawnButton:SetScript("OnClick", function()
+        if BlueprintManager.sharedSelectedEntry then
+            sendAddonCmd("gobject blueprint spawn "..BlueprintManager.sharedSelectedEntry.blueprintId)
+        end
+    end)
+
+    BlueprintManager.RegisterTooltip(sharedTab.spawnButton, "Spawn the selected shared blueprint")
+
+    sharedTab.importButton = CreateFrame("Button", nil, sharedTab.detailPanel)
+    sharedTab.importButton:SetSize(25, 25)
+    sharedTab.importButton:SetPoint("TOP", sharedTab.detailPanel, "TOP", 15, -5)
+    sharedTab.importButton.icon = sharedTab.importButton:CreateTexture(nil, "OVERLAY")
+    sharedTab.importButton.icon:SetTexture("Interface\\AddOns\\BlueprintManager\\assets\\buttons\\BPMUpButton.blp")
+    sharedTab.importButton.icon:SetAllPoints()
+    rotateTexture(sharedTab.importButton.icon, "down")
+
+    sharedTab.importButton:SetScript("OnEnter", function(self)
+        if not self.disabled then
+            self.icon:SetVertexColor(0.8, 0.8, 1, 1)
+        end
+    end)
+    sharedTab.importButton:SetScript("OnLeave", function(self)
+        if not self.disabled then
+            self.icon:SetVertexColor(1, 1, 1, 1)
+        end
+    end)
+    sharedTab.importButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    sharedTab.importButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    sharedTab.importButton:SetScript("OnClick", function(self)
+        local entry = BlueprintManager.sharedSelectedEntry
+        if entry and not self.disabled then
+            sendAddonCmd("gobject blueprint import "..entry.blueprintId, HandleImportResponse(entry, BlueprintManager.RenderSharedDetails))
+        end
+    end)
+
+    BlueprintManager.RegisterTooltip(sharedTab.importButton, "Import the selected shared blueprint into your library")
+
+    BlueprintManager.RenderSharedDetails(nil)
+end
+
+local function BuildPublicTabContents()
+    local publicTab = BlueprintManager.tabs.public
+    if not publicTab then
+        return
+    end
+
+    publicTab.listPanel = CreateFrame("Frame", nil, publicTab)
+    publicTab.listPanel:SetSize(410, 380)
+    publicTab.listPanel:SetPoint("TOPLEFT", 15, -55)
+
+    publicTab.searchBox = CreateFrame("EditBox", nil, publicTab.listPanel, "InputBoxTemplate")
+    publicTab.searchBox:SetSize(280, 24)
+    publicTab.searchBox:SetPoint("BOTTOMLEFT", publicTab.listPanel, "TOPLEFT", 10, 6)
+    publicTab.searchBox:SetAutoFocus(false)
+    publicTab.searchBox:SetFontObject("GameFontHighlight")
+
+    publicTab.searchBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    publicTab.searchBox:SetScript("OnEnterPressed", function(self)
+        BlueprintManager.SearchPublicBlueprints(self:GetText())
+        self:ClearFocus()
+    end)
+
+    publicTab.searchButton = CreateFrame("Button", nil, publicTab.listPanel)
+    local searchButton = publicTab.searchButton
+    searchButton:SetSize(25, 25)
+    searchButton:SetPoint("LEFT", publicTab.searchBox, "RIGHT", 6, 0)
+    searchButton.texture = searchButton:CreateTexture(nil, "OVERLAY")
+    searchButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMSearchButton.blp")
+    searchButton.texture:SetPoint("CENTER", searchButton, "CENTER", 0, 0)
+    searchButton.texture:SetSize(25, 25)
+
+    searchButton:SetScript("OnEnter", function(self)
+        self.texture:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    searchButton:SetScript("OnLeave", function(self)
+        self.texture:SetVertexColor(1, 1, 1, 1)
+    end)
+    searchButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    searchButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    searchButton:SetScript("OnClick", function()
+        BlueprintManager.SearchPublicBlueprints(publicTab.searchBox:GetText())
+        publicTab.searchBox:ClearFocus()
+    end)
+
+    BlueprintManager.RegisterTooltip(searchButton, "Search public blueprints by name")
+
+    publicTab.scrollFrame = CreateFrame("ScrollFrame", "BlueprintManagerPublicScrollFrame", publicTab.listPanel, "FauxScrollFrameTemplate")
+    publicTab.scrollFrame:SetPoint("TOPLEFT", 0, 0)
+    publicTab.scrollFrame:SetPoint("BOTTOMRIGHT", -24, 0)
+
+    publicTab.scrollFrame.ScrollBar:SetPoint("TOPLEFT", publicTab.scrollFrame, "TOPRIGHT", 6, -16)
+    publicTab.scrollFrame.ScrollBar:SetPoint("BOTTOMLEFT", publicTab.scrollFrame, "BOTTOMRIGHT", 6, 16)
+    publicTab.scrollFrame.ScrollBar:SetFrameStrata("HIGH")
+    publicTab.scrollFrame.ScrollBar:Show()
+
+    publicTab.scrollFrame:SetScript("OnVerticalScroll", function(self, offset)
+        FauxScrollFrame_OnVerticalScroll(self, offset, 38, function()
+            BlueprintManager.RenderPublicList()
+        end)
+    end)
+
+    local content = CreateFrame("Frame", nil, publicTab.listPanel)
+    content:SetSize(386, 380)
+    content:SetPoint("TOPLEFT", 0, 0)
+    content:Show()
+
+    local rowHeight = 38
+    local visibleRows = 10
+
+    publicTab.rows = {}
+    for i = 1, visibleRows do
+        local row = CreateFrame("Button", "PublicBlueprintFrame"..i, content)
+        row:SetSize(382, rowHeight - 2)
+        row:SetPoint("TOPLEFT", 0, -((i - 1) * rowHeight))
+
+        row.background = row:CreateTexture(nil, "BACKGROUND")
+        row.background:SetTexture("Interface/AddOns/"..addonName.."/assets/BlueprintManagerFrameBackground.blp")
+        row.background:SetTexCoord(77/512, (77+360)/512, 26/128, (26+78)/128)
+        row.background:SetAllPoints()
+
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(24, 24)
+        row.icon:SetPoint("LEFT", 8, 0)
+        row.icon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+
+        row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        row.nameText:SetPoint("LEFT", 38, 0)
+        row.nameText:SetWidth(205)
+        row.nameText:SetJustifyH("LEFT")
+        row.nameText:SetWordWrap(false)
+
+        row.metaText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.metaText:SetPoint("RIGHT", -10, 0)
+        row.metaText:SetWidth(155)
+        row.metaText:SetJustifyH("RIGHT")
+
+        row:SetScript("OnEnter", function(self)
+            if BlueprintManager.publicSelectedEntry ~= self.entry then
+                self.background:SetVertexColor(0.8, 0.85, 1, 1)
+            end
+        end)
+
+        row:SetScript("OnLeave", function(self)
+            if BlueprintManager.publicSelectedEntry == self.entry then
+                self.background:SetVertexColor(0.6, 0.75, 1, 1)
+            else
+                self.background:SetVertexColor(1, 1, 1, 1)
+            end
+        end)
+
+        row:SetScript("OnClick", function(self)
+            BlueprintManager.publicSelectedEntry = self.entry
+            BlueprintManager.RenderPublicDetails(self.entry)
+            BlueprintManager.RenderPublicList()
+        end)
+
+        publicTab.rows[i] = row
+    end
+
+    publicTab.detailPanel = CreateFrame("Frame", nil, publicTab)
+    publicTab.detailPanel:SetSize(175, 360)
+    publicTab.detailPanel:SetPoint("TOPRIGHT", -15, -55)
+
+    publicTab.detailIcon = publicTab.detailPanel:CreateTexture(nil, "ARTWORK")
+    publicTab.detailIcon:SetSize(56, 56)
+    publicTab.detailIcon:SetPoint("TOP", 0, -35)
+    publicTab.detailIcon:SetTexture("Interface\\Icons\\inv_mechagon_blueprints")
+
+    publicTab.detailTitle = publicTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    publicTab.detailTitle:SetPoint("TOPLEFT", 0, -101)
+    publicTab.detailTitle:SetWidth(175)
+    publicTab.detailTitle:SetJustifyH("LEFT")
+
+    publicTab.detailMeta = publicTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    publicTab.detailMeta:SetPoint("TOPLEFT", 0, -129)
+    publicTab.detailMeta:SetWidth(175)
+    publicTab.detailMeta:SetJustifyH("LEFT")
+
+    publicTab.detailDesc = publicTab.detailPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    publicTab.detailDesc:SetPoint("TOPLEFT", 0, -181)
+    publicTab.detailDesc:SetWidth(175)
+    publicTab.detailDesc:SetJustifyH("LEFT")
+    publicTab.detailDesc:SetJustifyV("TOP")
+
+    publicTab.spawnButton = CreateFrame("Button", nil, publicTab.detailPanel)
+    publicTab.spawnButton:SetSize(25, 25)
+    publicTab.spawnButton:SetPoint("TOP", publicTab.detailPanel, "TOP", -15, -5)
+    publicTab.spawnButton.icon = publicTab.spawnButton:CreateTexture(nil, "OVERLAY")
+    publicTab.spawnButton.icon:SetTexture("Interface\\AddOns\\BlueprintManager\\assets\\buttons\\BPMAddButton.blp")
+    publicTab.spawnButton.icon:SetAllPoints()
+
+    publicTab.spawnButton:SetScript("OnEnter", function(self)
+        self.icon:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    publicTab.spawnButton:SetScript("OnLeave", function(self)
+        self.icon:SetVertexColor(1, 1, 1, 1)
+    end)
+    publicTab.spawnButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    publicTab.spawnButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    publicTab.spawnButton:SetScript("OnClick", function()
+        if BlueprintManager.publicSelectedEntry then
+            sendAddonCmd("gobject blueprint spawn "..BlueprintManager.publicSelectedEntry.blueprintId)
+        end
+    end)
+
+    BlueprintManager.RegisterTooltip(publicTab.spawnButton, "Spawn the selected public blueprint")
+
+    publicTab.importButton = CreateFrame("Button", nil, publicTab.detailPanel)
+    publicTab.importButton:SetSize(25, 25)
+    publicTab.importButton:SetPoint("TOP", publicTab.detailPanel, "TOP", 15, -5)
+    publicTab.importButton.icon = publicTab.importButton:CreateTexture(nil, "OVERLAY")
+    publicTab.importButton.icon:SetTexture("Interface\\AddOns\\BlueprintManager\\assets\\buttons\\BPMUpButton.blp")
+    publicTab.importButton.icon:SetAllPoints()
+    rotateTexture(publicTab.importButton.icon, "down")
+
+    publicTab.importButton:SetScript("OnEnter", function(self)
+        if not self.disabled then
+            self.icon:SetVertexColor(0.8, 0.8, 1, 1)
+        end
+    end)
+    publicTab.importButton:SetScript("OnLeave", function(self)
+        if not self.disabled then
+            self.icon:SetVertexColor(1, 1, 1, 1)
+        end
+    end)
+    publicTab.importButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    publicTab.importButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    publicTab.importButton:SetScript("OnClick", function(self)
+        local entry = BlueprintManager.publicSelectedEntry
+        if entry and not self.disabled then
+            sendAddonCmd("gobject blueprint import "..entry.blueprintId, HandleImportResponse(entry, BlueprintManager.RenderPublicDetails))
+        end
+    end)
+
+    BlueprintManager.RegisterTooltip(publicTab.importButton, "Import the selected public blueprint into your library")
+
+    BlueprintManager.publicList = BlueprintManager.publicList or {}
+    BlueprintManager.RenderPublicDetails(nil)
+    BlueprintManager.RenderPublicList()
+end
+
+local function BuildMainTabContents()
+    local mainTab = BlueprintManager.tabs.personnal
+    if not mainTab then
+        return
+    end
+
+    BlueprintManager.createLeftPanelForMainFrame(nil, true)
+    BlueprintManager.createRightPanelForMainFrame()
+
+    local searchButton=CreateFrame("Button", nil, mainTab)
+    searchButton:SetSize(25, 25)
+    searchButton:SetPoint("TOPLEFT", 2.5, -22)
+    searchButton.texture = searchButton:CreateTexture(nil, "OVERLAY")
+    searchButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMSearchButton.blp")
+    searchButton.texture:SetPoint("CENTER",searchButton, "CENTER",0,0)
+    searchButton.texture:SetSize(25,25)
+
+    searchButton:SetScript("OnEnter", function(self)
+        self.texture:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    searchButton:SetScript("OnLeave", function(self)
+        self.texture:SetVertexColor(1, 1, 1, 1)
+    end)
+    searchButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    searchButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    searchButton:SetScript("OnClick", function()
+        BlueprintManager.createPanelForFiltering("personnal")
+    end)
+    BlueprintManager.RegisterTooltip(searchButton, "Open the filtering panel")
+
+    local refreshButton = CreateFrame("Button", nil, mainTab)
+    refreshButton:SetSize(25, 25)
+    refreshButton:SetPoint("TOPLEFT", 27.5, -22)
+    refreshButton.texture = refreshButton:CreateTexture(nil, "OVERLAY")
+    refreshButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMRefreshButton.blp")
+    refreshButton.texture:SetPoint("CENTER",refreshButton, "CENTER",0,0)
+    refreshButton.texture:SetSize(25,25)
+
+    refreshButton:SetScript("OnEnter", function(self)
+        self.texture:SetVertexColor(0.8, 0.8, 1, 1)
+    end)
+    refreshButton:SetScript("OnLeave", function(self)
+        self.texture:SetVertexColor(1, 1, 1, 1)
+    end)
+    refreshButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(23, 23)
+    end)
+    refreshButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(25, 25)
+    end)
+    refreshButton:SetScript("OnClick", function()
+        BlueprintManager.createLeftPanelForMainFrame(true,true)
+    end)
+    BlueprintManager.RegisterTooltip(refreshButton, "Refresh the blueprint list")
+
+    local orderingDropdown = CreateOrderingDropdown(mainTab)
+    BlueprintManager.RegisterTooltip(orderingDropdown, "Select sorting mode for blueprints")
+
+    local tagManagerButton = CreateFrame("Button", nil, mainTab, "UIPanelButtonTemplate")
+    tagManagerButton:SetSize(23, 23)
+    tagManagerButton:SetPoint("TOPLEFT", 310, -22)
+    tagManagerButton.texture = tagManagerButton:CreateTexture(nil, "ARTWORK")
+    tagManagerButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMEmptyButton.blp")
+    tagManagerButton.texture:SetSize(23, 2523)
+    tagManagerButton.texture:SetAllPoints()
+
+    tagManagerButton.icon=tagManagerButton:CreateTexture(nil, "OVERLAY")
+    tagManagerButton.icon:SetAtlas('poi-workorders')
+    tagManagerButton.icon:SetSize(16, 16)
+    tagManagerButton.icon:SetPoint("CENTER",tagManagerButton, "CENTER",0,0)
+
+    tagManagerButton:SetScript("OnMouseDown", function(self)
+        self:SetSize(21, 21)
+    end)
+    tagManagerButton:SetScript("OnMouseUp", function(self)
+        self:SetSize(23, 23)
+    end)
+    tagManagerButton:SetScript("OnClick", function()
+        OpenTagManagerUI()
+    end)
+    BlueprintManager.RegisterTooltip(tagManagerButton, "Open the tag manager")
+
+    BlueprintManager.mainTabControls = {
+        searchButton = searchButton,
+        refreshButton = refreshButton,
+        orderingDropdown = orderingDropdown,
+        tagManagerButton = tagManagerButton,
+    }
+end
+
 function BlueprintManager:CreateFrameWithTexture()
     if BlueprintManager.mainFrame then
         if BlueprintManager.mainFrame:IsShown() then
@@ -2335,13 +4101,12 @@ function BlueprintManager:CreateFrameWithTexture()
             return
         else
             BlueprintManager.mainFrame:Show()
+            BlueprintManager.SwitchTab(BlueprintManager.currentTab or "personnal")
             return
         end
     else
 
         BlueprintManager.mainFrame = CreateFrame("Frame", "NPCCustomiserMainFrame", UIParent, "PortraitFrameTemplate")
-        ButtonFrameTemplateMinimizable_HidePortrait(BlueprintManager.mainFrame)
-        NineSliceUtil.ApplyLayoutByName(BlueprintManager.mainFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
 
         
 
@@ -2350,18 +4115,8 @@ function BlueprintManager:CreateFrameWithTexture()
         BlueprintManager.mainFrame:SetPoint("CENTER") -- Position the frame in the center of the screen
 
 
-        local f = BlueprintManager.mainFrame
-        local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
-        local color = CreateColorFromHexString("FF3d2145")
-        titleBgColor:SetPoint("TOPLEFT", f.TitleBg)
-        titleBgColor:SetPoint("BOTTOMRIGHT", f.TitleBg, -0, 0)
-        titleBgColor:SetColorTexture(color:GetRGBA())
-        f.TitleBgColor = titleBgColor
-        local r,g,b = color:GetRGB()
-        f.TitleBg:SetVertexColor(r,g,b, 1)
-
-        f.TitleText:SetText("Blueprint Manager")
-        f.TitleText:SetPoint("LEFT", 80, 0) -- Fix title text position with no portrait
+        -- Epsilon Always framing (border, leather title bar, close button + divider)
+        BlueprintManager.ApplyAlwaysFrame(BlueprintManager.mainFrame, "Blueprint Manager")
 
         BlueprintManager.mainFrame:EnableMouse(true)
         BlueprintManager.mainFrame:SetMovable(true)
@@ -2376,97 +4131,17 @@ function BlueprintManager:CreateFrameWithTexture()
 
         EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(BlueprintManager.mainFrame, BlueprintManager.mainFrame.bgTexture)
 
-        BlueprintManager.createLeftPanelForMainFrame(nil,true)
+        InitializeTabs(BlueprintManager.mainFrame)
+        BuildMainTabContents()
+        BuildSharedTabContents()
+        BuildPublicTabContents()
 
-        BlueprintManager.createRightPanelForMainFrame()
+        BlueprintManager.tabButtons.personnal = CreateTabButton(BlueprintManager.mainFrame, "Personal", "personnal", -20)
+        BlueprintManager.tabButtons.shared = CreateTabButton(BlueprintManager.mainFrame, "Shared", "shared", 80)
+        BlueprintManager.tabButtons.public = CreateTabButton(BlueprintManager.mainFrame, "Public", "public", 180)
 
-        BlueprintManager.mainFrame:Show();
-
-        local searchButton=CreateFrame("Button", nil, BlueprintManager.mainFrame )
-        searchButton:SetSize(25, 25)
-        searchButton:SetPoint("TOPLEFT", 2.5, -22)
-        searchButton.texture = searchButton:CreateTexture(nil, "OVERLAY")
-        searchButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMSearchButton.blp")
-        searchButton.texture:SetPoint("CENTER",searchButton, "CENTER",0,0)
-        searchButton.texture:SetSize(25,25)
-
-        searchButton:SetScript("OnEnter", function(self)
-            self.texture:SetVertexColor(0.8, 0.8, 1, 1) -- Light blue highlight
-        end)
-        searchButton:SetScript("OnLeave", function(self)
-            self.texture:SetVertexColor(1, 1, 1, 1) -- Reset to normal
-        end)
-
-        searchButton:SetScript("OnMouseDown", function(self)
-            self:SetSize(23, 23)
-        end)
-        searchButton:SetScript("OnMouseUp", function(self)
-            self:SetSize(25, 25)
-        end)
-
-        searchButton:SetScript("OnClick", function()
-            BlueprintManager.createPanelForFiltering()
-        end)
-
-        BlueprintManager.RegisterTooltip(searchButton, "Open the filtering panel")
-        
-
-        local refreshButton = CreateFrame("Button", nil, BlueprintManager.mainFrame)
-        refreshButton:SetSize(25, 25)
-        refreshButton:SetPoint("TOPLEFT", 27.5, -22)
-        refreshButton.texture = refreshButton:CreateTexture(nil, "OVERLAY")
-        refreshButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMRefreshButton.blp")
-        refreshButton.texture:SetPoint("CENTER",refreshButton, "CENTER",0,0)
-        refreshButton.texture:SetSize(25,25)
-
-        refreshButton:SetScript("OnEnter", function(self)
-            self.texture:SetVertexColor(0.8, 0.8, 1, 1) -- Light blue highlight
-        end)
-
-        refreshButton:SetScript("OnLeave", function(self)
-            self.texture:SetVertexColor(1, 1, 1, 1) -- Reset to normal
-        end)
-
-        refreshButton:SetScript("OnMouseDown", function(self)
-            self:SetSize(23, 23)
-        end)
-
-        refreshButton:SetScript("OnMouseUp", function(self)
-            self:SetSize(25, 25)
-        end)
-        refreshButton:SetScript("OnClick", function()
-            BlueprintManager.createLeftPanelForMainFrame(true,true)
-        end)
-        BlueprintManager.RegisterTooltip(refreshButton, "Refresh the blueprint list")
-
-        -- Create ordering dropdown to the right of refresh button
-        local orderingDropdown = CreateOrderingDropdown(BlueprintManager.mainFrame)
-        BlueprintManager.RegisterTooltip(orderingDropdown, "Select sorting mode for blueprints")
-
-        local tagManagerButton = CreateFrame("Button", nil, BlueprintManager.mainFrame, "UIPanelButtonTemplate")
-        tagManagerButton:SetSize(23, 23)
-        tagManagerButton:SetPoint("TOPLEFT", 310, -22)
-        tagManagerButton.texture = tagManagerButton:CreateTexture(nil, "ARTWORK")
-        tagManagerButton.texture:SetTexture("Interface/AddOns/" .. addonName .. "/assets/buttons/BPMEmptyButton.blp")
-        tagManagerButton.texture:SetSize(23, 2523)
-        tagManagerButton.texture:SetAllPoints()
-
-        tagManagerButton.icon=tagManagerButton:CreateTexture(nil, "OVERLAY")
-        tagManagerButton.icon:SetAtlas('poi-workorders')
-        tagManagerButton.icon:SetSize(16, 16)
-        tagManagerButton.icon:SetPoint("CENTER",tagManagerButton, "CENTER",0,0)
-
-        tagManagerButton:SetScript("OnMouseDown", function(self)
-            self:SetSize(21, 21)
-        end)
-        tagManagerButton:SetScript("OnMouseUp", function(self)
-            self:SetSize(23, 23)
-        end)
-        tagManagerButton:SetScript("OnClick", function()
-            -- Open the tag manager UI
-            OpenTagManagerUI()
-        end)
-        BlueprintManager.RegisterTooltip(tagManagerButton, "Open the tag manager")
+        BlueprintManager.mainFrame:Show()
+        BlueprintManager.SwitchTab("personnal")
     end
 end
 
@@ -2493,6 +4168,13 @@ function BlueprintManager:OnEvent(event,arg1, ...)
         end
         if(BlueprintManagerData.tags==nil) then
             BlueprintManagerData.tags={}
+        end
+        if(BlueprintManagerData.sharedBlueprint==nil) then
+            if BlueprintManagerData.sharedBlueprints ~= nil then
+                BlueprintManagerData.sharedBlueprint = BlueprintManagerData.sharedBlueprints
+            else
+                BlueprintManagerData.sharedBlueprint = {}
+            end
         end
         if LibStub.libs["EpsiLauncher-1.0"] then
             CreateMinimapIcon()
@@ -2533,11 +4215,10 @@ StaticPopupDialogs["CONFIRM_DELETE_BLUEPRINT"] = {
                 break
             end
         end
-        --Passing nil to fetch the data again
-        BlueprintManager.createLeftPanelForMainFrame(true,true)
+        -- Re-fetch from the server to confirm the deletion and pick up any other server-side changes,
+        -- restoring the scroll offset (clamped to the last valid page) once the fresh list is in.
+        BlueprintManager.RefreshLeftPanelKeepOffset(true)
         BlueprintManager.createRightPanelForMainFrame()
-
-       
     end,
     OnCancel = function(self, data)end,
     timeout = 0,

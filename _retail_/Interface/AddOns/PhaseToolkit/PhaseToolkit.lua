@@ -49,14 +49,6 @@ local deployingFrameContext={
 
 PhaseToolkit.context=deployingFrameContext.NONE
 
-function PhaseToolkit.SetDeployingContext(context)
-	PhaseToolkit.context=context
-end
-
-function PhaseToolkit.GetDeployingContext()
-	return PhaseToolkit.context
-end
-
 function PhaseToolkit.hideContext()
 	for _,object in pairs(PhaseToolkit.context) do
 		if object and object.Hide then
@@ -139,15 +131,7 @@ local function dump(obj, indent)
     end
 end
 
-local minItemLink = "|item:%d|h[%s]|h|r"
-local function getShortLink(link)
-	local preString, hyperlinkStr, postStr = ExtractHyperlinkString(link)
-	local itemID = GetItemInfoFromHyperlink(link)
-	local itemName = hyperlinkStr:match("|h%[(.*)%]|h")
-
-	return minItemLink:format(itemID, itemName)
-end
-
+local minItemLink = "|cnIQ1|Hitem:%d::::::::60:250::::::::|h[%s]|h|r"
 local function updateContainers()
 	ContainerFrame_UpdateAll()
 	C_Timer.After(0.25,ContainerFrame_UpdateAll)
@@ -179,8 +163,8 @@ end
 
 local function checkIfCreatureInSelectedCategory(creature)
 	if(creature) then
-		if(PhaseToolkit.SelectedCategory) then
-			for _, id in ipairs(PhaseToolkit.SelectedCategory.members) do
+		if(PhaseToolkit.NPCselectedCategory) then
+			for _, id in ipairs(PhaseToolkit.NPCselectedCategory.members) do
 				if id == creature.IdCreature then
 					return true
 				end
@@ -410,62 +394,7 @@ local function transformBoolToOnOff(value)
 	end
 end
 
----comment send the command via SendChatMessage to go trough the limitation of  sendAddonCmd size limit
----@param message string The message to be sent in chunks.
-local function sendItemDescriptionInChunk(message)
-    local maxLength = 240 - (string.len("f i s de ") + string.len(PhaseToolkit.itemCreatorData.itemLink))
-    local messageLength = #message
-
-    -- Si le message tient dans un seul chunk, on l'envoie tel quel
-    if messageLength <= maxLength then
-        SendChatMessage("." .. message, "GUILD")
-        return
-    end
-
-    local isFirst = true
-    local currentChunk = ""
-
-    for word in message:gmatch("%S+") do
-        -- Cas limite : un mot seul dépasse déjà maxLength, on doit le forcer à passer
-        if #word > maxLength then
-            -- On envoie d'abord ce qu'on a accumulé
-            if #currentChunk > 0 then
-                SendChatMessage((isFirst and "." or "") .. currentChunk, "GUILD")
-                isFirst = false
-                currentChunk = ""
-            end
-            -- Puis on découpe le mot trop long brutalement (dernier recours)
-            local pos = 1
-            while pos <= #word do
-                local piece = string.sub(word, pos, pos + maxLength - 1)
-                SendChatMessage((isFirst and "." or "") .. piece, "GUILD")
-                isFirst = false
-                pos = pos + maxLength
-            end
-        else
-            local candidate = (#currentChunk > 0) and (currentChunk .. " " .. word) or word
-
-            if #candidate > maxLength then
-                -- Le mot ne rentre pas dans le chunk courant : on envoie le chunk et on repart
-                SendChatMessage((isFirst and "." or "") .. currentChunk, "GUILD")
-                isFirst = false
-                currentChunk = word
-            else
-                currentChunk = candidate
-            end
-        end
-    end
-
-    -- Envoyer ce qu'il reste
-    if #currentChunk > 0 then
-        SendChatMessage((isFirst and "." or "") .. currentChunk, "GUILD")
-    end
-end
-
 -- ============================== GLOBAL VARIABLES ============================== --
-PhaseToolkit.LargeurMax = 170
-PhaseToolkit.HauteurMax = 220
-PhaseToolkit.OpenedCustomFrame = nil
 PhaseToolkit.SelectedRace = nil
 PhaseToolkit.SelectedGender = "male"
 PhaseToolkit.SelectedMeteo = { text = "Normal",           value = "normal" }
@@ -525,7 +454,6 @@ PhaseToolkit.additemOption={
 }
 PhaseToolkit.currentWhitelistType=""
 
-PhaseToolkit.ModifyItemData=false
 PhaseToolkit.npcCurrentPage=nil
 
 -- Variables pour sauvegarder la taille des frames
@@ -750,6 +678,8 @@ PhaseToolkit.Races = {
 	["Taunka"] = 19,
 	["Northrend Skeleton"] = 20,
 	["Ice troll"] = 21,
+	["Dracthyr"] = 52,
+	["Visage"] = 53,
 }
 
 local raceGenderCategory = {
@@ -943,7 +873,9 @@ local raceGenderCategory = {
                 ["Hair"] = {
                     "Hair Style",
                     "Hair Color",
-                    "Eyebrows"
+                    "Eyebrows",
+                    "Mustache",
+                    "Beard"
                 },
                 ["Jewelry"] = {
                     "Feather",
@@ -2061,7 +1993,9 @@ local raceGenderCategory = {
                 ["Hair"] = {
                     "Hair Style",
                     "Hair Color",
-                    "Facial Hair"
+                    "Facial Hair",
+                    "Eyebrows",
+                    "Hair Glow"
                 },
                 ["Jewelry"] = {
                     "Piercings"
@@ -2082,7 +2016,8 @@ local raceGenderCategory = {
                 },
                 ["Hair"] = {
                     "Hair Style",
-                    "Hair Color"
+                    "Hair Color",
+                    "Hair Glow"
                 },
                 ["Jewelry"] = {
                     "Piercings"
@@ -2469,6 +2404,231 @@ local raceGenderCategory = {
                 }
             }
         }
+    },
+
+    ["Dracthyr"] = {
+        ["MALE"] = {
+            ["CATEGORY"] = {
+                ["Head"] = {
+                    "Face",
+                    "Eye Type",
+                    "Eye Color",
+                    "Eyesight",
+                    "Ears",
+                    "Cheek",
+                    "Brow",
+                    "Cheekbone",
+                    "Snout",
+                    "Throat"
+                },
+                ["Hair"] = {
+                    "Horns",
+                    "Horn Color",
+                    "Crest"
+                },
+                ["Body"] = {
+                    "Primary Color",
+                    "Secondary Color",
+                    "Secondary Color Strength",
+                    "Body Size",
+                    "Tail",
+                    "Tail Ridge",
+                    "Leg Spikes",
+                    "Arm Spikes",
+                    "Chest Spikes"
+                },
+                ["BodyMark"] = {
+                    "Body Markings",
+                    "Body Pattern",
+                    "Face Markings",
+                    "Face Pattern",
+                    "Markings Color",
+                    "Chest",
+                    "Breechcloth",
+                    "Shoulders",
+                    "Helm",
+                    "Feet",
+                    "Breastplate",
+                    "Thighs",
+                    "Waist",
+                    "Wing Decoration",
+                    "Upper Arms",
+                    "Lower Arms"
+                },
+                ["Jewelry"] = {
+                    "Horn Jewelry",
+                    "Armor Style",
+                    "Armour Plate Color",
+                    "Armour Trim Color",
+                    "Armour Accent Color",
+                    "Armour Gem Color",
+                    "Jewellery Plate Color",
+                    "Jewellery Trim Color",
+                    "Jewellery Gem Color"
+                }
+            }
+        },
+        ["FEMALE"] = {
+            ["CATEGORY"] = {
+                ["Head"] = {
+                    "Face",
+                    "Eye Type",
+                    "Eye Color",
+                    "Eyesight",
+                    "Ears",
+                    "Cheek",
+                    "Brow",
+                    "Cheekbone",
+                    "Snout",
+                    "Throat"
+                },
+                ["Hair"] = {
+                    "Horns",
+                    "Horn Color",
+                    "Crest"
+                },
+                ["Body"] = {
+                    "Primary Color",
+                    "Secondary Color",
+                    "Secondary Color Strength",
+                    "Body Size",
+                    "Tail",
+                    "Tail Ridge",
+                    "Leg Spikes",
+                    "Arm Spikes",
+                    "Chest Spikes"
+                },
+                ["BodyMark"] = {
+                    "Body Markings",
+                    "Body Pattern",
+                    "Face Markings",
+                    "Face Pattern",
+                    "Markings Color",
+                    "Chest",
+                    "Breechcloth",
+                    "Shoulders",
+                    "Helm",
+                    "Feet",
+                    "Breastplate",
+                    "Thighs",
+                    "Waist",
+                    "Wing Decoration",
+                    "Upper Arms",
+                    "Lower Arms"
+                },
+                ["Jewelry"] = {
+                    "Horn Jewelry",
+                    "Armor Style",
+                    "Armour Plate Color",
+                    "Armour Trim Color",
+                    "Armour Accent Color",
+                    "Armour Gem Color",
+                    "Jewellery Plate Color",
+                    "Jewellery Trim Color",
+                    "Jewellery Gem Color"
+                }
+            }
+        }
+    },
+
+    ["Visage"] = {
+        ["MALE"] = {
+            ["CATEGORY"] = {
+                ["Head"] = {
+                    "Skin Color",
+                    "Face",
+                    "Ears",
+                    "Nose",
+                    "Eye Color",
+                    "Eyesight"
+                },
+                ["Hair"] = {
+                    "Hair Style",
+                    "Hair Color",
+                    "Hair Highlights",
+                    "Hair Decoration",
+                    "Eyebrows",
+                    "Beard",
+                    "Mustache",
+                    "Horns",
+                    "Horn Color"
+                },
+                ["Body"] = {
+                    "Scale Color",
+                    "Body Scales",
+                    "Scale Pattern",
+                    "Scale Markings"
+                },
+                ["BodyMark"] = {
+                    "Underclothes Top",
+                    "Underclothes Bottom",
+                    "Underclothes Color",
+                    "Underclothes Bracers",
+                    "Underclothes Leggings",
+                    "Underclothes Bodysuit",
+                    "Underwear Cloth Color",
+                    "Underwear Trim Color",
+                    "Underwear Gem Color"
+                },
+                ["Jewelry"] = {
+                    "Horn Jewelry",
+                    "Earrings",
+                    "Headdress",
+                    "Chest Strap",
+                    "Jewellery Plate Color",
+                    "Jewellery Trim Color",
+                    "Jewellery Gem Color"
+                }
+            }
+        },
+        ["FEMALE"] = {
+            ["CATEGORY"] = {
+                ["Head"] = {
+                    "Skin Color",
+                    "Face",
+                    "Ears",
+                    "Nose",
+                    "Chin",
+                    "Eye Color",
+                    "Eyesight"
+                },
+                ["Hair"] = {
+                    "Hair Style",
+                    "Hair Color",
+                    "Hair Highlights",
+                    "Hair Decoration",
+                    "Eyebrows",
+                    "Horns",
+                    "Horn Color"
+                },
+                ["Body"] = {
+                    "Scale Color",
+                    "Body Scales",
+                    "Scale Pattern",
+                    "Scale Markings"
+                },
+                ["BodyMark"] = {
+                    "Underclothes Top",
+                    "Underclothes Bottom",
+                    "Underclothes Color",
+                    "Underclothes Bracers",
+                    "Underclothes Leggings",
+                    "Underclothes Bodysuit",
+                    "Underwear Cloth Color",
+                    "Underwear Trim Color",
+                    "Underwear Gem Color"
+                },
+                ["Jewelry"] = {
+                    "Horn Jewelry",
+                    "Earrings",
+                    "Necklace",
+                    "Headdress",
+                    "Jewellery Plate Color",
+                    "Jewellery Trim Color",
+                    "Jewellery Gem Color"
+                }
+            }
+        }
     }
 }
 
@@ -2580,7 +2740,7 @@ PhaseToolkit.InfoCustom = {
 			["bodyshape"] = 2,
 			["feathercolor"] = 9,
 			["faceshape"] = 2,
-			["mustache"] = 15,
+			["mustache"] = 9,
 			["earrings"] = 5,
 			["piercings"] = 6,
 			["eyebrows"] = 4,
@@ -2591,8 +2751,8 @@ PhaseToolkit.InfoCustom = {
 			["face"] = 20,
 			["handjewelry"] = 4,
 			["bodytattoo"] = 9,
-			["hairstyle"] = 27,
-			["beard"] = 28,
+			["hairstyle"] = 14,
+			["beard"] = 11,
 			["eyetype"] = 3,
 		},
 		["female"] = {
@@ -2608,11 +2768,13 @@ PhaseToolkit.InfoCustom = {
 			["secondaryeyecolor"] = 33,
 			["feathercolor"] = 9,
 			["jewelrycolor"] = 7,
-			["hairstyle"] = 45,
+			["hairstyle"] = 11,
 			["haircolor"] = 20,
 			["earrings"] = 14,
 			["garment"] = 3,
 			["eyetype"] = 3,
+			["beard"] = 10,
+			["mustache"] = 2,
 		}
 	},
 	["NightElf"] = {
@@ -3422,9 +3584,11 @@ PhaseToolkit.InfoCustom = {
 			["hairstyle"] = 8,
 			["face"] = 10,
 			["haircolor"] = 6,
-			["eyecolor"] = 58,
+			["eyecolor"] = 6,
 			["eyetype"] = 3,
-			["secondaryeyecolor"] = 8,
+			["secondaryeyecolor"] = 7,
+			["eyebrows"] = 4,
+			["hairglow"] = 7,
 		},
 		["female"] = {
 			["piercings"] = 7,
@@ -3433,9 +3597,10 @@ PhaseToolkit.InfoCustom = {
 			["hairstyle"] = 11,
 			["face"] = 10,
 			["haircolor"] = 6,
-			["eyecolor"] = 58,
+			["eyecolor"] = 6,
 			["eyetype"] = 3,
-			["secondaryeyecolor"] = 8,
+			["secondaryeyecolor"] = 7,
+			["hairglow"] = 7,
 		}
 	},
 	["Vulpera"] = {
@@ -3655,6 +3820,181 @@ PhaseToolkit.InfoCustom = {
 
 		}
 	},
+	["Dracthyr"] = {
+		["male"] = {
+			["primarycolor"] = 16,
+			["secondarycolorstrength"] = 4,
+			["secondarycolor"] = 12,
+			["eyesight"] = 4,
+			["face"] = 3,
+			["eyetype"] = 3,
+			["eyecolor"] = 19,
+			["ears"] = 12,
+			["horncolor"] = 15,
+			["horns"] = 20,
+			["cheek"] = 4,
+			["brow"] = 4,
+			["cheekbone"] = 3,
+			["snout"] = 18,
+			["crest"] = 10,
+			["throat"] = 6,
+			["bodysize"] = 4,
+			["tail"] = 8,
+			["tailridge"] = 3,
+			["legspikes"] = 2,
+			["armspikes"] = 2,
+			["chestspikes"] = 2,
+			["bodymarkings"] = 5,
+			["bodypattern"] = 5,
+			["facemarkings"] = 5,
+			["facepattern"] = 5,
+			["hornjewelry"] = 4,
+			["chest"] = 4,
+			["breechcloth"] = 4,
+			["shoulders"] = 3,
+			["helm"] = 5,
+			["feet"] = 4,
+			["breastplate"] = 3,
+			["thighs"] = 6,
+			["waist"] = 4,
+			["wingdecoration"] = 3,
+			["upperarms"] = 3,
+			["lowerarms"] = 7,
+			["markingscolor"] = 11,
+			["armorstyle"] = 2,
+			["armourplatecolor"] = 13,
+			["armourtrimcolor"] = 13,
+			["armouraccentcolor"] = 13,
+			["armourgemcolor"] = 13,
+			["jewelleryplatecolor"] = 13,
+			["jewellerytrimcolor"] = 13,
+			["jewellerygemcolor"] = 13,
+		},
+		["female"] = {
+			["primarycolor"] = 16,
+			["secondarycolorstrength"] = 4,
+			["secondarycolor"] = 12,
+			["eyesight"] = 4,
+			["face"] = 3,
+			["eyetype"] = 3,
+			["eyecolor"] = 19,
+			["ears"] = 12,
+			["horncolor"] = 15,
+			["horns"] = 20,
+			["cheek"] = 4,
+			["brow"] = 4,
+			["cheekbone"] = 3,
+			["snout"] = 18,
+			["crest"] = 10,
+			["throat"] = 6,
+			["bodysize"] = 4,
+			["tail"] = 8,
+			["tailridge"] = 3,
+			["legspikes"] = 2,
+			["armspikes"] = 2,
+			["chestspikes"] = 2,
+			["bodymarkings"] = 5,
+			["bodypattern"] = 5,
+			["facemarkings"] = 5,
+			["facepattern"] = 5,
+			["hornjewelry"] = 4,
+			["chest"] = 4,
+			["breechcloth"] = 4,
+			["shoulders"] = 3,
+			["helm"] = 5,
+			["feet"] = 4,
+			["breastplate"] = 3,
+			["thighs"] = 6,
+			["waist"] = 4,
+			["wingdecoration"] = 3,
+			["upperarms"] = 3,
+			["lowerarms"] = 7,
+			["markingscolor"] = 11,
+			["armorstyle"] = 2,
+			["armourplatecolor"] = 13,
+			["armourtrimcolor"] = 13,
+			["armouraccentcolor"] = 13,
+			["armourgemcolor"] = 13,
+			["jewelleryplatecolor"] = 13,
+			["jewellerytrimcolor"] = 13,
+			["jewellerygemcolor"] = 13,
+		}
+	},
+	["Visage"] = {
+		["male"] = {
+			["skincolor"] = 9,
+			["face"] = 9,
+			["hairstyle"] = 21,
+			["haircolor"] = 32,
+			["ears"] = 3,
+			["beard"] = 5,
+			["underclothesbottom"] = 3,
+			["underclothestop"] = 3,
+			["underclothescolor"] = 5,
+			["horns"] = 20,
+			["horncolor"] = 16,
+			["hornjewelry"] = 4,
+			["mustache"] = 3,
+			["scalepattern"] = 5,
+			["earrings"] = 9,
+			["headdress"] = 4,
+			["hairdecoration"] = 2,
+			["nose"] = 2,
+			["eyecolor"] = 20,
+			["eyesight"] = 4,
+			["hairhighlights"] = 18,
+			["scalecolor"] = 15,
+			["bodyscales"] = 5,
+			["scalemarkings"] = 11,
+			["cheststrap"] = 2,
+			["eyebrows"] = 4,
+			["jewelleryplatecolor"] = 12,
+			["jewellerytrimcolor"] = 12,
+			["jewellerygemcolor"] = 12,
+			["underwearclothcolor"] = 12,
+			["underweartrimcolor"] = 12,
+			["underweargemcolor"] = 12,
+			["underclothesbracers"] = 4,
+			["underclothesleggings"] = 2,
+			["underclothesbodysuit"] = 3,
+		},
+		["female"] = {
+			["skincolor"] = 9,
+			["face"] = 9,
+			["hairstyle"] = 21,
+			["haircolor"] = 32,
+			["ears"] = 3,
+			["underclothesbottom"] = 3,
+			["underclothestop"] = 5,
+			["underclothescolor"] = 5,
+			["horns"] = 20,
+			["horncolor"] = 16,
+			["hornjewelry"] = 4,
+			["scalepattern"] = 5,
+			["earrings"] = 9,
+			["necklace"] = 4,
+			["headdress"] = 4,
+			["hairdecoration"] = 2,
+			["nose"] = 2,
+			["chin"] = 2,
+			["eyecolor"] = 20,
+			["eyesight"] = 4,
+			["hairhighlights"] = 18,
+			["scalecolor"] = 15,
+			["bodyscales"] = 5,
+			["scalemarkings"] = 11,
+			["eyebrows"] = 4,
+			["jewelleryplatecolor"] = 12,
+			["jewellerytrimcolor"] = 12,
+			["jewellerygemcolor"] = 12,
+			["underwearclothcolor"] = 12,
+			["underweartrimcolor"] = 12,
+			["underweargemcolor"] = 12,
+			["underclothesbracers"] = 4,
+			["underclothesleggings"] = 2,
+			["underclothesbodysuit"] = 3,
+		}
+	}
 }
 
 PhaseToolkit.Genre = {
@@ -3891,6 +4231,9 @@ PhaseToolkit.infoPerDisplay = {
 	["84560"] = { race = "Mag'har", sexe = "female" },
 	["90786"] = { race = "Mechagnome", sexe = "male" },
 	["90787"] = { race = "Mechagnome", sexe = "female" },
+	["104597"] = { race = "Dracthyr", sexe = "male" },
+	["105328"] = { race = "Visage", sexe = "male" },
+	["105213"] = { race = "Visage", sexe = "female" },
 }
 
 PhaseToolkit.Toggleslist = {
@@ -3907,21 +4250,8 @@ PhaseToolkit.Toggleslist = {
 
 PhaseToolkit.PhaseId = 0
 PhaseToolkit.creatureList = {}
-PhaseToolkit.filteredCreatureList = {}
-
-PhaseToolkit.IsCurrentlyFilteringNpcViaText = false
-PhaseToolkit.IsCurrentlyFilteringNpcViaCategory = false
-PhaseToolkit.IsCurrentlyFilteringTeleViaText = false
-PhaseToolkit.IsCurrentlyFilteringTeleViaCategory = false
 
 PhaseToolkit.teleList = {}
-PhaseToolkit.filteredTeleList = {}
-PhaseToolkit.IsCurrentlyFilteringTeleViaText = false
-
-PhaseToolkit.tempChatFrame = nil
-
-PhaseToolkit.npcToDeletePrompt=""
-PhaseToolkit.teleToDelete=nil
 
 local textureBasePath = "Interface\\AddOns\\"..addonName.."\\assets\\customPortrait\\"
 local firstColumnIcon = {
@@ -3969,6 +4299,8 @@ local extraRaceIcon = {
 	{name="Taunka",raceid="19",texturemale=textureBasePath.."taunka.blp",atlasmale="",atlasfemale=""},
 	{name="Northrend Skeleton",raceid="20",texturemale=textureBasePath.."northrend_skeleton.blp",atlasmale="",atlasfemale=""},
 	{name="Ice troll",raceid="21",texturemale=textureBasePath.."ice_troll.blp",atlasmale="",atlasfemale=""},
+	{name="Dracthyr",raceid="52",texturemale="",texturefemale="",atlasmale="raceicon128-dracthyr-male",atlasfemale="raceicon128-dracthyr-female"},
+	{name="Visage",raceid="53",texturemale="",texturefemale="",atlasmale="raceicon128-dracthyrvisage-male",atlasfemale="raceicon128-dracthyrvisage-female"},
 }
 
 local function getRaceDataFromRaceName(raceName)
@@ -4123,29 +4455,6 @@ function PhaseToolkit.ChangeNpcGender(GenderString)
 	end
 end
 
-function PhaseToolkit.CountElements(tbl)
-	local count = 0
-	for i, v in pairs(tbl) do
-		if v ~= 0 then
-			count = count + 1
-		end
-	end
-	return count
-end
-
-local function containsAll(text, substrings)
-	if( not PhaseToolkit.IsTableEmpty(substrings))then
-		for _, substring in ipairs(substrings) do
-			if not string.find(string.lower(text), string.lower(substring)) then
-				return false
-			end
-		end
-	else
-		return false
-	end
-    return true
-end
-
 local function getInventoryTypePosition(label)
 	for _,inventoryType in ipairs(PhaseToolkit.itemInventoryType) do
 		if(string.lower(inventoryType.name)==string.lower(label)) then
@@ -4162,137 +4471,12 @@ local function getQualityObject(qualityId)
 	end
 end
 
-local function getClassByClassID(classID)
-	for _,class in ipairs(PhaseToolkit.itemClass)do
-		if(class.classId==classID) then
-			return class
-		end
-	end
-end
-
 local function getBindingObject(bindName)
 	for _,binding in ipairs(PhaseToolkit.itemBonding) do
 		if(bindName:lower():find(binding.name:lower())) then
 			return binding.bondingId
 		end
 	end
-end
-
-local function getWeaponTypeId(weapontypeSTR,inventoryType)
-	local returnObj=nil
-	local subString={}
-	if(string.lower(inventoryType):find("two")~=nil) then
-		tinsert(subString,"2h")
-	elseif(string.lower(inventoryType):find("one")~=nil) then
-		tinsert(subString,"1h")
-	end
-	weapontypeSTR=string.trim(weapontypeSTR)
-
-	--for this we make two pass,one with looking only for the weaponTypeSTR wich is for example "warglaives"
-	-- if we don't find it,we search for 1h and 2h version
-	for _,weapontypeOBJ in ipairs(PhaseToolkit.itemClass[PhaseToolkit.itemCreatorData.selectedItemClass].subclass) do
-		if(string.lower(weapontypeOBJ.name)==string.lower(weapontypeSTR)) then
-			returnObj= weapontypeOBJ
-		end
-		if(PhaseToolkit.IsTableEmpty(subString) and string.lower(weapontypeOBJ.name):find(string.lower(weapontypeSTR)) ) then
-			returnObj= weapontypeOBJ
-		end
-	end
-
-	--Second pass looking for 1h or 2h u know only if we didn't got it the first time
-	if(returnObj==nil or returnObj=={}) then
-		for _,weapontypeOBJ in ipairs(PhaseToolkit.itemClass[PhaseToolkit.itemCreatorData.selectedItemClass].subclass) do
-			weapontypeSTR=string.trim(weapontypeSTR)
-			if(containsAll(weapontypeOBJ.name,subString)) then
-				returnObj= weapontypeOBJ
-			end
-		end
-	end
-	return returnObj
-end
-
-function PhaseToolkit.SelectRaceFrame()
-	if (PhaseToolkit.CustomFrame == nil) then
-		PhaseToolkit.CreateCustomFrame()
-	end
-
-	PhaseToolkit.NombreDeLigne = math.ceil(((PhaseToolkit.CountElements(PhaseToolkit.InfoCustom[PhaseToolkit.GetRaceNameByID(PhaseToolkit.SelectedRace.raceid)][PhaseToolkit.SelectedGender]) / 3)))
-	PhaseToolkit.ToggleCustomFrame(PhaseToolkit.GetRaceNameByID(PhaseToolkit.SelectedRace.raceid))
-	if PhaseToolkit.CustomFrame:IsShown() and PhaseToolkit.showCustomButton.currentIcon == "450905" then
-		PhaseToolkit.switchOpenCustomGridButton(PhaseToolkit.showCustomButton)
-	end
-end
-
-function PhaseToolkit.GetRaceNameByID(id)
-	for race, raceID in pairs(PhaseToolkit.Races) do
-		if raceID == id then
-			return race
-		end
-	end
-	return nil
-end
-
-function PhaseToolkit.ChangePhaseWeather()
-	sendAddonCmd("phase set weather " .. PhaseToolkit.SelectedMeteo .. " " .. PhaseToolkit.IntensiteMeteo, nil)
-end
-
-function PhaseToolkit.GetMaxStringLength(stringTable)
-	local maxLength = 0
-	local tempFontString = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	for _, str in ipairs(stringTable) do
-		tempFontString:SetText(str)
-		local strLength = tempFontString:GetStringWidth()
-		if strLength > maxLength then
-			maxLength = strLength
-		end
-	end
-	return maxLength
-end
-
-function PhaseToolkit.GetMaxNameWidth(creatureTable)
-	-- Create a temporary FontString object to measure text sizes
-	local tempFontString = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-
-	-- Variable to store the maximum width found
-	local maxWidth = 0
-
-	-- Loop through the creature table
-	for _, creature in ipairs(creatureTable) do
-		-- Assign the creature name to the FontString
-		tempFontString:SetText(creature["NomCreature"])
-
-		-- Get the pixel width of the name and compare with the current maximum width
-		local nameWidth = tempFontString:GetStringWidth()
-		if nameWidth > maxWidth then
-			maxWidth = nameWidth
-		end
-	end
-
-	-- Return the maximum width
-	return maxWidth
-end
-
-function PhaseToolkit.GetMaxStringWidth(stringTable)
-	-- Create a temporary FontString object to measure text sizes
-	local tempFontString = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-
-	-- Variable to store the maximum width found
-	local maxWidth = 0
-
-	-- Loop through the string table
-	for _, str in ipairs(stringTable) do
-		-- Assign the text to the FontString
-		tempFontString:SetText(str)
-
-		-- Get the pixel width of the string and compare with the current maximum width
-		local stringWidth = tempFontString:GetStringWidth()
-		if stringWidth > maxWidth then
-			maxWidth = stringWidth
-		end
-	end
-
-	-- Return the maximum width
-	return maxWidth
 end
 
 function PhaseToolkit.RemoveDuplicates(creatureList)
@@ -4372,39 +4556,6 @@ function PhaseToolkit.RemoveCreatureById(creatureList, creatureId)
 			table.remove(creatureList, i)
 			break -- We can exit the loop after deletion since the ID is unique
 		end
-	end
-end
-
-function PhaseToolkit.RandomiseNpc()
-	for attribute, value in pairs(PhaseToolkit.InfoCustom[PhaseToolkit.GetRaceNameByID(PhaseToolkit.SelectedRace.raceid)][PhaseToolkit.SelectedGender]) do
-		if(not PhaseToolkit.CustomFieldLocks[attribute]) then
-			local randomValue = math.random(1, value)
-			PhaseToolkit.GeneralStat[attribute] = randomValue
-			sendAddonCmd("phase forge npc outfit custom " .. attribute .. " " .. randomValue, nil)
-		end
-	end
-	if (PhaseToolkit.CustomFrame ~= nil) then
-		if PhaseToolkit.CustomFrame:IsShown() then
-			PhaseToolkit.CustomFrame:Hide()
-			PhaseToolkit.CustomFrame = nil
-			PhaseToolkit.CreateCustomFrame()
-			PhaseToolkit.CreateCustomGrid(PhaseToolkit.InfoCustom[PhaseToolkit.GetRaceNameByID(PhaseToolkit.SelectedRace.raceid)][PhaseToolkit.SelectedGender])
-			PhaseToolkit.CustomFrame:Show()
-		end
-	end
-end
-
-function PhaseToolkit.IsTableEmpty(t)
-	return next(t) == nil
-end
-
-function PhaseToolkit.UserHasPermission()
-	return C_Epsilon.IsOfficer() or C_Epsilon.IsOwner()
-end
-
-local function cleanHighlights()
-	for _,row in ipairs(PhaseToolkit.itemCreatorData.selectedRows) do
-		row.highlight:Hide()
 	end
 end
 
@@ -4720,136 +4871,30 @@ function PhaseToolkit.ApplyNpcCustomisation(serializedData)
 end
 
 -- Alternative function to apply directly from copied data
-function PhaseToolkit.ApplyNpcCustomisationDirect(outfitInformation)
-	if not outfitInformation then
-		print("No outfit data provided.")
-		return
-	end
+local addonFrameTitleColor = CreateColorFromHexString("80FF7100")
+local function applyEpsiLibFrameBorder(frame, name, portrait, draggable)
+	local self = frame
 
-	if not UnitExists("target") or UnitIsPlayer("target") then
-		print("You need to target an NPC to apply customisations.")
-		return
-	end
-
-	-- Build commands directly from outfitInformation
-	local commands = {}
-
-	-- VERY IMPORTANT: Race and gender FIRST, otherwise everything else will fail!
-	if outfitInformation["_race"] and outfitInformation["_gender"] then
-		-- Use PhaseToolkit.Races to convert race name to ID
-		local raceID = PhaseToolkit.Races[outfitInformation["_race"]]
-		if raceID then
-			table.insert(commands, "ph f n race " .. raceID)
-			table.insert(commands, "ph f n gender " .. outfitInformation["_gender"])
-			print("🧬 Race/Gender commands added first: " .. outfitInformation["_race"] .. " (ID:" .. raceID .. ") " .. outfitInformation["_gender"])
-		end
-	end
-
-	-- Apply the name if available
-	if outfitInformation["_name"] and outfitInformation["_name"] ~= "" then
-		table.insert(commands, "ph f n name " .. outfitInformation["_name"])
-	end
-
-	-- Apply the customizations
-	if outfitInformation["_customizations"] and type(outfitInformation["_customizations"]) == "table" then
-		for optionName, choiceValue in pairs(outfitInformation["_customizations"]) do
-			if optionName and choiceValue then
-				table.insert(commands, "ph f n out custom " .. optionName .. " " .. choiceValue)
-			end
-		end
-	end
-
-	-- Apply normal equipment
-	if outfitInformation["_equipment"] and type(outfitInformation["_equipment"]) == "table" then
-		for slot, itemData in pairs(outfitInformation["_equipment"]) do
-			if itemData and itemData ~= "" then
-				-- If it's a number (ID), use it directly, otherwise it's a link
-				local itemToUse = tonumber(itemData) or itemData
-				table.insert(commands, "ph f n out equip " .. itemToUse)
-			end
-		end
-	end
-
-	-- Apply weapons with the special command
-	if outfitInformation["_weapons"] and type(outfitInformation["_weapons"]) == "table" then
-		for weaponSlot, itemData in pairs(outfitInformation["_weapons"]) do
-			if itemData and itemData ~= "" then
-				-- If it's a number (ID), use it directly, otherwise it's a link
-				local itemToUse = tonumber(itemData) or itemData
-				table.insert(commands, "ph fo np weapon " .. itemToUse .. " " .. weaponSlot)
-			end
-		end
-	end
-
-	-- Send the commands
-	if #commands > 0 then
-		sendAddonCommandChain(commands, function(success, allReturnMessages)
-			if not success then
-				print("Some commands failed during NPC customisation application.")
-
-				-- Identify the command that failed
-				local totalCommands = #commands
-				local returnedMessages = (allReturnMessages and #allReturnMessages) or 0
-
-				if returnedMessages < totalCommands then
-					-- The chain stopped, the failed command is the next one
-					local failedCommandIndex = returnedMessages
-					if commands[failedCommandIndex] then
-						print("Failed command [" .. failedCommandIndex .. "]: " .. commands[failedCommandIndex])
-					end
-				end
-			else
-				print("|cff00ff00All NPC customisation paste commands completed successfully!|r")
-			end
-		end, false)
-		PhaseToolkit.pasteFrame:Hide()
+	if portrait then
+		NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
 	else
-		print("No valid customisation data found in pasted text.")
+		NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
 	end
+	local titleColor = addonFrameTitleColor
+	local titleText = name
+	local titleDrag = draggable
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)      -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
 end
-
-function PhaseToolkit.ShowToggleDropDown(DropDown)
-	UIDropDownMenu_Initialize(DropDown, function(self)
-		local info = UIDropDownMenu_CreateInfo()
-
-		for i = 1, #PhaseToolkit.Toggleslist do
-			info.text = PhaseToolkit.CurrentLang[PhaseToolkit.Toggleslist[i][1]]
-			info.value = PhaseToolkit.Toggleslist[i][1]
-			info.func = function(self)
-				PhaseToolkit.Toggleslist[i][2] = not PhaseToolkit.Toggleslist[i][2]
-				if PhaseToolkit.Toggleslist[i][2] == true then
-					PhaseToolkit.Toggleslist_checked[i] = 1;
-				else
-					PhaseToolkit.Toggleslist_checked[i] = 0;
-				end
-				sendAddonCmd('phase toggle ' .. self.value, nil)
-			end
-
-			local check = false;
-
-			if PhaseToolkit.Toggleslist_checked[i] and PhaseToolkit.Toggleslist_checked[i] > 0 then
-				check = true;
-			end
-
-			info.keepShownOnClick = true
-			info.checked = check;
-			UIDropDownMenu_AddButton(info)
-		end
-	end);
-
-	UIDropDownMenu_SetWidth(DropDown, 120)
-	UIDropDownMenu_SetText(DropDown, "Toggles");
-end
-
 
 -- ============================== MAIN FRAME ============================== --
-PhaseToolkit.NombreDeLigne = 1
-PhaseToolkit.HauteurDispoCustomFrame = ((PhaseToolkit.NombreDeLigne - 1) * 65)
 
 
 PhaseToolkit.NPCCustomiserMainFrame = CreateFrame("Frame", "NPCCustomiserMainFrame", UIParent, "PortraitFrameTemplate")
 ButtonFrameTemplateMinimizable_HidePortrait(PhaseToolkit.NPCCustomiserMainFrame)
-NineSliceUtil.ApplyLayoutByName(PhaseToolkit.NPCCustomiserMainFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+--NineSliceUtil.ApplyLayoutByName(PhaseToolkit.NPCCustomiserMainFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+applyEpsiLibFrameBorder(PhaseToolkit.NPCCustomiserMainFrame, "Phase Toolkit")
 EpsilonLib.Utils.NineSlice.CropNineSliceCorners(PhaseToolkit.NPCCustomiserMainFrame.NineSlice, 0.8, true)
 EpsilonLib.Utils.NineSlice.CropNineSliceCorners(PhaseToolkit.NPCCustomiserMainFrame.NineSlice, 0.4)
 EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(PhaseToolkit.NPCCustomiserMainFrame, PhaseToolkit.NPCCustomiserMainFrame.Bg)
@@ -4881,6 +4926,7 @@ PhaseToolkit.NPCCustomMainFrameSettingsButton:SetScript("OnClick", function()
 	InterfaceOptionsFrame_OpenToCategory("PhaseToolkitConfig")
 end)
 
+--[[
 do
 	local f = PhaseToolkit.NPCCustomiserMainFrame
 	local titleBgColor = f:CreateTexture(nil, "BACKGROUND")
@@ -4895,54 +4941,9 @@ do
 	f.TitleText:SetText("Phase Toolkit")
 	f.TitleText:SetPoint("LEFT", 15, 0) -- Fix title text position with no portrait
 end
+--]]
 
 PhaseToolkit.NPCCustomiserMainFrame:RegisterEvent("ADDON_LOADED")
-
----Sends a command by the standard chat message instead of the addon command system, allowing it to split into chunks like UCM if multi-line.
----@param message string
-local function sendMessageInChunks(message)
-    local maxLength = 254  -- Max bytes per message chunk
-    local messageLength = #message  -- Get the length of the message in bytes
-
-    -- If message length is less than or equal to maxLength, send it as is
-    if messageLength <= maxLength then
-        SendChatMessage("." .. message, "GUILD")
-        return
-    end
-
-    -- Split the message into chunks of maxLength bytes
-    for i = 1, messageLength, maxLength do
-        local chunk = string.sub(message, i, i + maxLength - 1)
-        SendChatMessage((i==1 and "." or "") .. chunk:trim(), "GUILD") -- Send chunks, adding . to first one
-    end
-end
-
-function PhaseToolkit.ShowItemSubClassDropdown(_subclass,subclass)
-	local function OnClick(self,realvalue)
-		UIDropDownMenu_SetSelectedValue(_subclass, self.value)
-		PhaseToolkit.itemCreatorData.itemSubClass=realvalue
-		if(PhaseToolkit.itemCreatorData.itemLink~=nil and PhaseToolkit.itemCreatorData.itemSubClass~=-1) then
-			local itemLink=" "..PhaseToolkit.itemCreatorData.itemLink.." "
-			sendAddonCmd("forge item set subclass "..itemLink..PhaseToolkit.itemCreatorData.itemSubClass,nil,false)
-		end
-	end
-
-	UIDropDownMenu_Initialize(_subclass, function()
-		for _, subclass in ipairs(subclass) do
-			local info = UIDropDownMenu_CreateInfo()
-
-			info.text=subclass.name
-			info.value = subclass.subclassId
-
-			info.func =  function(self) OnClick(self,info.value) end
-			UIDropDownMenu_AddButton(info)
-		end
-	end)
-
-	UIDropDownMenu_SetWidth(_subclass, 120)
-	UIDropDownMenu_SetButtonWidth(_subclass, 124)
-	UIDropDownMenu_SetSelectedValue(_subclass,0)
-end
 
 local function updateBagContents()
     local currentItems = {}
@@ -4958,165 +4959,11 @@ local function updateBagContents()
 end
 
 -- Function to forge the item with all the data needed
-function PhaseToolkit.BLOODFORTHEITEMFORGEGOD()
-	local itemLink=" "..PhaseToolkit.itemCreatorData.itemLink.." "
-	local CommandsToSend = {}
-
-	-- Collect all commands to send
-	if(PhaseToolkit.itemCreatorData.itemName~=nil) then
-		table.insert(CommandsToSend, "forge item set name "..itemLink..PhaseToolkit.itemCreatorData.itemName)
-	end
-
-	if(PhaseToolkit.itemCreatorData.itemDescription~=nil) then
-		local maxDescriptionSize=238-(string.len("f i s de ")+string.len(itemLink))
-		if(string.len(PhaseToolkit.itemCreatorData.itemDescription)>maxDescriptionSize) then
-			-- Note: sendMessageInChunks will need to be handled separately
-			table.insert(CommandsToSend, "f i s de "..itemLink..PhaseToolkit.itemCreatorData.itemDescription)
-		else
-			table.insert(CommandsToSend, "f i s de "..itemLink..PhaseToolkit.itemCreatorData.itemDescription)
-		end
-	end
-
-	if(PhaseToolkit.itemClass~=nil and PhaseToolkit.itemClass~=-1) then
-		table.insert(CommandsToSend, "forge item set class "..itemLink..PhaseToolkit.itemClass)
-	end
-
-	if(PhaseToolkit.itemCreatorData.itemSubClass~=nil and PhaseToolkit.itemCreatorData.itemSubClass~=-1) then
-		--apparently if itemclass is 4 (armor) subclass 5 (cosmetic) isn't valid
-		-- so we set to 0 (generic) instead to avoid error spam
-		if(PhaseToolkit.itemClass==4 and PhaseToolkit.itemCreatorData.itemSubClass==5) then
-			PhaseToolkit.itemCreatorData.itemSubClass=0
-		end
-		table.insert(CommandsToSend, "forge item set subclass "..itemLink..PhaseToolkit.itemCreatorData.itemSubClass)
-
-	end
-
-	if(PhaseToolkit.itemCreatorData.inventoryType~=nil and PhaseToolkit.itemCreatorData.inventoryType~=-1) then
-		table.insert(CommandsToSend, "forge item set inventorytype "..itemLink..PhaseToolkit.itemCreatorData.inventoryType)
-	end
-
-	if(PhaseToolkit.itemCreatorData.itemDisplayLink~=nil and PhaseToolkit.itemCreatorData.itemDisplayLink~=-1) then
-		table.insert(CommandsToSend, "forge item set display "..itemLink..PhaseToolkit.itemCreatorData.itemDisplayLink)
-	end
-
-	if(PhaseToolkit.itemCreatorData.bonding~=nil and PhaseToolkit.itemCreatorData.bonding~=-1) then
-		table.insert(CommandsToSend, "forge item set bonding "..itemLink..PhaseToolkit.itemCreatorData.bonding)
-	end
-
-	if(PhaseToolkit.itemCreatorData.quality~=nil and PhaseToolkit.itemCreatorData.quality~=-1) then
-		table.insert(CommandsToSend, "forge item set quality "..itemLink..PhaseToolkit.itemCreatorData.quality)
-	end
-
-	if(PhaseToolkit.itemCreatorData.sheath~=nil and PhaseToolkit.itemCreatorData.sheath~=-1) then
-		table.insert(CommandsToSend, "forge item set sheath "..itemLink..PhaseToolkit.itemCreatorData.sheath)
-	end
-
-	if(PhaseToolkit.itemCreatorData.itemIconIdOrLink~=nil and PhaseToolkit.itemCreatorData.itemIconIdOrLink~=-1) then
-		table.insert(CommandsToSend, "forge item set icon "..itemLink..PhaseToolkit.itemCreatorData.itemIconIdOrLink)
-	end
-
-	if(PhaseToolkit.itemCreatorData.stackable~=nil and PhaseToolkit.itemCreatorData.stackable~=-1) then
-		local value=1
-		if(PhaseToolkit.itemCreatorData.stackable==true) then
-			if( PhaseToolkit.itemCreatorData.stackablecount and PhaseToolkit.itemCreatorData.stackablecount>0) then
-				value=PhaseToolkit.itemCreatorData.stackablecount
-			end
-		end
-		table.insert(CommandsToSend, "forge item set stackable "..itemLink..value)
-	end
-
-	if(PhaseToolkit.itemCreatorData.adder~=nil and PhaseToolkit.itemCreatorData.adder~=-1) then
-		table.insert(CommandsToSend, "forge item set property adder"..itemLink..PhaseToolkit.itemCreatorData.adder)
-	end
-
-	if(PhaseToolkit.additemOption~=nil) then
-		for _,option in ipairs(PhaseToolkit.additemOption) do
-			local value=""
-			if option.value==false then  value="off" else value="on" end
-			table.insert(CommandsToSend, "forge item set property additem "..option.text..itemLink..value)
-		end
-	end
-
-	if(PhaseToolkit.itemCreatorData.copy~=nil and PhaseToolkit.itemCreatorData.copy~=-1) then
-		table.insert(CommandsToSend, "forge item set property copy"..itemLink..PhaseToolkit.itemCreatorData.copy)
-	end
-
-	if(PhaseToolkit.itemCreatorData.creator~=nil and PhaseToolkit.itemCreatorData.creator~=-1) then
-		table.insert(CommandsToSend, "forge item set property creator"..itemLink..PhaseToolkit.itemCreatorData.creator)
-	end
-
-	if(PhaseToolkit.itemCreatorData.info~=nil and PhaseToolkit.itemCreatorData.info~=-1) then
-		table.insert(CommandsToSend, "forge item set property info"..itemLink..PhaseToolkit.itemCreatorData.info)
-	end
-
-	if(PhaseToolkit.itemCreatorData.lookup~=nil and PhaseToolkit.itemCreatorData.lookup~=-1) then
-		table.insert(CommandsToSend, "forge item set property lookup"..itemLink..PhaseToolkit.itemCreatorData.lookup)
-	end
-
-	if(PhaseToolkit.itemCreatorData.whitelistedChar~=nil and #PhaseToolkit.itemCreatorData.whitelistedChar>0) then
-		for  i=1 , #PhaseToolkit.itemCreatorData.whitelistedChar do
-			table.insert(CommandsToSend, "forge item set whitelist character add"..itemLink..PhaseToolkit.itemCreatorData.whitelistedChar[i])
-		end
-	end
-
-	if(PhaseToolkit.itemCreatorData.whitelistedPhaseForMember~=nil and #PhaseToolkit.itemCreatorData.whitelistedPhaseForMember>0) then
-		for  i=1 , #PhaseToolkit.itemCreatorData.whitelistedPhaseForMember do
-			table.insert(CommandsToSend, "forge item set whitelist member add"..itemLink..PhaseToolkit.itemCreatorData.whitelistedPhaseForMember[i])
-		end
-	end
-
-	if(PhaseToolkit.itemCreatorData.whitelistedPhaseForOfficer~=nil and #PhaseToolkit.itemCreatorData.whitelistedPhaseForOfficer>0) then
-		for  i=1 , #PhaseToolkit.itemCreatorData.whitelistedPhaseForOfficer do
-			table.insert(CommandsToSend, "forge item set whitelist officer add"..itemLink..PhaseToolkit.itemCreatorData.whitelistedPhaseForOfficer[i])
-		end
-	end
-
-	-- Use EpsilonLib's sendAddonCommandChain to send all commands in sequence
-	if #CommandsToSend > 0 then
-		sendAddonCommandChain(CommandsToSend, function(success, allReturnMessages)
-			-- Command chain completed
-			PhaseToolkit.itemCreatorData.itemLink=nil
-
-			-- Reset everything after all commands are done
-			for key in pairs(PhaseToolkit.itemCreatorData) do
-				PhaseToolkit.itemCreatorData[key] = nil
-			end
-
-			if success then
-				print("Item Forging done !\nyou can use your item !")
-			else
-				if(PhaseToolkit.debugMode) then
-					print("Item Forging had some issues. Here are the errors:")
-					dump(allReturnMessages)
-				else
-					print("Item Forging had some issues. Run : /run PhaseToolkit.debugMode=true\nThen try again and check the chat for errors, if needed create a bug report.")
-				end
-			end
-			ContainerFrame_UpdateAll()
-		end, false)
-	else
-		-- No commands to send, just clean up
-		PhaseToolkit.itemCreatorData.itemLink=nil
-		for key in pairs(PhaseToolkit.itemCreatorData) do
-			PhaseToolkit.itemCreatorData[key] = nil
-		end
-	end
-
-end
-
 function GetItemIDFromLink(itemLink)
     if not itemLink then return nil end
     -- Extract the item ID from the link
     local itemID = itemLink:match("item:(%d+)")
     return  itemID
-end
-
-function PhaseToolkit.updateItemLink()
-	C_Timer.After(0.2, function()
-		local itemId=GetItemIDFromLink(PhaseToolkit.itemCreatorData.itemLink)
-		local itemName, itemLink = GetItemInfo(itemId)
-		PhaseToolkit.itemIdField:SetText(itemLink)
-	end)
 end
 
 local function getClassFromClassString(classString)
@@ -5176,7 +5023,6 @@ local function updateFields(itemLink)
 	local tooltipScanner = CreateFrame("GameTooltip", "TooltipScanner", nil, "GameTooltipTemplate")
 	tooltipScanner:SetOwner(WorldFrame, "ANCHOR_NONE") -- Make it invisible
 	tooltipScanner:SetHyperlink("item:" .. itemId) -- Load the item by its ID
-	PhaseToolkit.ModifyItemData=false
 
     for i = 1, tooltipScanner:NumLines() do
         local leftText = _G["TooltipScannerTextLeft" .. i]
@@ -5270,10 +5116,6 @@ local function updateFields(itemLink)
 
 	PhaseToolkit.DeployingFrame.itemForgeNameInput:SetText(itemName)
 
-	C_Timer.After(1, function()
-		PhaseToolkit.ModifyItemData=true
-	  end)
-
 	PhaseToolkit.refreshAllItemCreatorScrollFrame()
 
 end
@@ -5291,7 +5133,8 @@ PhaseToolkit.DeployingFrame = CreateFrame("Frame", nil, animClipFrame, "Portrait
 PhaseToolkit.DeployingFrame:SetSize(PhaseToolkit.NPCCustomiserMainFrame:GetWidth(), PhaseToolkit.deployingFrameBaseSize);
 PhaseToolkit.DeployingFrame:SetPoint("TOP", PhaseToolkit.NPCCustomiserMainFrame, "BOTTOM", 0, 60);
 ButtonFrameTemplateMinimizable_HidePortrait(PhaseToolkit.DeployingFrame)
-NineSliceUtil.ApplyLayoutByName(PhaseToolkit.DeployingFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+--NineSliceUtil.ApplyLayoutByName(PhaseToolkit.DeployingFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+NineSliceUtil.ApplyLayoutByName(PhaseToolkit.DeployingFrame.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
 EpsilonLib.Utils.NineSlice.CropNineSliceCorners(PhaseToolkit.DeployingFrame.NineSlice, 0.8, true)
 EpsilonLib.Utils.NineSlice.CropNineSliceCorners(PhaseToolkit.DeployingFrame.NineSlice, 0.4)
 EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(PhaseToolkit.DeployingFrame, PhaseToolkit.DeployingFrame.Bg)
@@ -5542,16 +5385,6 @@ local function SetAtlasVerticalHalf(tex, atlasName, side) -- "LEFT" ou "RIGHT"
     end
 end
 
-local function activateNpcCustomHighlights()
-	if PhaseToolkit.DeployingFrame.CustomCategoryButtons then
-		for _, button in ipairs(PhaseToolkit.DeployingFrame.CustomCategoryButtons) do
-			button:SetScript("OnEnter",function()
-				button.Highlight:Show()
-			end)
-		end
-	end
-end
-
 local function getSelectedGender()
 	-- SelectedGender (real NPC identity) takes priority over the slider's visual position
 	if(PhaseToolkit.SelectedGender == "male") then
@@ -5585,25 +5418,6 @@ local function buildCustomDatasetForCategory(category)
 	else
 		return nil
 	end
-end
-
-local function getPaddingForLanguage()
-	local currentLang= PhaseToolKitConfig["CurrentLang"]
-	local padding = 0
-	if (currentLang == "English") then
-		padding = 0
-	elseif (currentLang == "French") then
-		padding = 150
-	elseif (currentLang == "Spanish") then
-		padding = 50
-	elseif (currentLang == "German") then
-		padding = 50
-	elseif (currentLang == "Portuguese") then
-		padding = 50
-	elseif (currentLang == "Russian") then
-		padding = 50
-	end
-	return padding
 end
 
 local function CustomizeNpc(fieldName,value)
@@ -5750,8 +5564,7 @@ end
 
 
 local function buildCustomPanelForDataset(dataset,category,refreshOnly)
-	local paddingForLangageReason=getPaddingForLanguage()
-	if (PhaseToolkit.SelectedRace.name=="Orc")then
+	if (type(PhaseToolkit.SelectedRace) == "table" and PhaseToolkit.SelectedRace.name=="Orc" and PhaseToolkit.GeneralStat["posture"])then
 		sendAddonCmd("phase forge npc out custom posture "..PhaseToolkit.GeneralStat["posture"], nil)
 	end
 	if(PhaseToolkit.DeployingFrame )then
@@ -5762,17 +5575,21 @@ local function buildCustomPanelForDataset(dataset,category,refreshOnly)
 			Panel.baseHeight = 245 -- height that comfortably fits up to 3 rows (9 fields); grown below for categories with more
 			Panel:SetPoint("LEFT", PhaseToolkit.DeployingFrame, "RIGHT", 0, -27.5);
 			ButtonFrameTemplateMinimizable_HidePortrait(Panel)
-			NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+			applyEpsiLibFrameBorder(Panel, "Category")
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(Panel.NineSlice, 0.8, true)
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(Panel.NineSlice, 0.4)
 			EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(Panel, Panel.Bg)
 			Panel:SetFrameStrata("LOW")
+			--[[
 			local titleBgColor = Panel:CreateTexture(nil, "BACKGROUND")
 			local color = CreateColorFromHexString("80FF7100")
 			titleBgColor:SetPoint("TOPLEFT", Panel.TitleBg)
 			titleBgColor:SetPoint("BOTTOMRIGHT", Panel.TitleBg, -0, 0)
 			titleBgColor:SetColorTexture(color:GetRGBA())
 			Panel.TitleBgColor = titleBgColor
+			--]]
 
 			Panel.gridMaster =CreateFrame("Frame", nil, Panel)
 			Panel.gridMaster:SetPoint("TOPLEFT", Panel, "TOPLEFT", 10, -5)
@@ -5782,7 +5599,7 @@ local function buildCustomPanelForDataset(dataset,category,refreshOnly)
 			Panel.TitleText:SetText("Category : "..category)
 			Panel.randomizeCategoryButton = CreateFrame("Button", nil, Panel, "UIPanelButtonTemplate")
 			Panel.randomizeCategoryButton:SetSize(18, 18)
-			Panel.randomizeCategoryButton:SetPoint("RIGHT", Panel.TitleText, "LEFT", -4, 0)
+			Panel.randomizeCategoryButton:SetPoint("TOPLEFT", 24, 2)
 			Panel.randomizeCategoryButton.icon  = Panel.randomizeCategoryButton:CreateTexture(nil, "ARTWORK")
 			Panel.randomizeCategoryButton.icon:SetAllPoints(Panel.randomizeCategoryButton)
 			Panel.randomizeCategoryButton.icon:SetAtlas("charactercreate-icon-dice")
@@ -6189,7 +6006,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 				else
 					PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetAtlas(raceData["atlas" .. gender])
 				end
-				activateNpcCustomHighlights()
 				if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 					local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
 					if( not isCategoryExistingOnRace()) then
@@ -6255,7 +6071,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 				else
 					PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetAtlas(raceData["atlas" .. gender])
 				end
-				activateNpcCustomHighlights()
 
 				if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 					local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
@@ -6295,7 +6110,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 					PhaseToolkit.ChangeNpcRace(raceData.raceid)
 					PhaseToolkit.SelectedRace=raceData
 					PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetAtlas(raceData["atlas" .. gender])
-					activateNpcCustomHighlights()
 					if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 						local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
 						if( not isCategoryExistingOnRace() and PhaseToolkit.customPanel) then
@@ -6318,7 +6132,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 						PhaseToolkit.ChangeNpcRace(raceData.raceid)
 						PhaseToolkit.SelectedRace=raceData
 						PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetTexture(raceData["texture" .. gender])
-						activateNpcCustomHighlights()
 						if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 							local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
 							if( not isCategoryExistingOnRace() and PhaseToolkit.customPanel) then
@@ -6346,7 +6159,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 					PhaseToolkit.ChangeNpcRace(raceData.raceid)
 					PhaseToolkit.SelectedRace=raceData
 					PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetAtlas(raceData["atlas" .. gender])
-					activateNpcCustomHighlights()
 					if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 						local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
 						if( not isCategoryExistingOnRace() and PhaseToolkit.customPanel) then
@@ -6369,7 +6181,6 @@ local function populateRowsOfRaceIcons(_RingBackground,racePage)
 						PhaseToolkit.ChangeNpcRace(raceData.raceid)
 						PhaseToolkit.SelectedRace=raceData
 						PhaseToolkit.DeployingFrame.NpcPortraitButton.Content:SetTexture(raceData["texture" .. gender])
-						activateNpcCustomHighlights()
 						if(PhaseToolkit.customPanel and PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.LinkedCategory)then
 							local categoryToOpen = PhaseToolkit.SelectedCategory.LinkedCategory
 							if( not isCategoryExistingOnRace() and PhaseToolkit.customPanel) then
@@ -6403,7 +6214,8 @@ local function updateNPCForgePanelBasedOnRaceAndGenderChangeOrSomething(gender)
 		gender = (gender == 0) and "male" or "female"
 	end
 	gender = gender:lower() -- normalize
-	if gender=="male" and (PhaseToolkit.SelectedRace.name=="Orc")then -- why?
+	-- need to check this, or else the posture get reset,cause the
+	if gender=="male" and (type(PhaseToolkit.SelectedRace) == "table" and PhaseToolkit.SelectedRace.name=="Orc" and PhaseToolkit.GeneralStat["posture"])then -- why?
 		sendAddonCmd("phase forge npc out custom posture "..PhaseToolkit.GeneralStat["posture"], nil)
 	end
 	if(PhaseToolkit.DeployingFrame.raceRingBackground) then
@@ -6659,7 +6471,7 @@ local function createCopyPasteOption(_anchor)
 
 	local enableWeaponCheckbox = CreateFrame("CheckButton", nil, parentFrame)
 	enableWeaponCheckbox:SetPoint("TOPLEFT", enableEquipmentCheckbox, "BOTTOMLEFT", 0, -5)
-	enableWeaponCheckbox.checked = PhaseToolkit.CopyNpcWeaponEnabled
+	enableWeaponCheckbox.checked = PhaseToolkit.CopyNpcWeaponsEnabled
 	enableWeaponCheckbox:SetSize(18,18)
 	enableWeaponCheckbox.background = enableWeaponCheckbox:CreateTexture(nil, "BACKGROUND")
 	enableWeaponCheckbox.background:SetAtlas("common-radiobutton-circle")
@@ -6765,19 +6577,23 @@ local function createDisplayListFrame(DisplayData)
 			Panel:SetSize(PhaseToolkit.DeployingFrame:GetWidth()+135, 245);
 			Panel:SetPoint("LEFT", PhaseToolkit.DeployingFrame, "RIGHT", 0, -27.5);
 			ButtonFrameTemplateMinimizable_HidePortrait(Panel)
-			NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(Panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+			applyEpsiLibFrameBorder(Panel, "Outfits / DisplayIDs list")
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(Panel.NineSlice, 0.8, true)
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(Panel.NineSlice, 0.4)
 			EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(Panel, Panel.Bg)
 			Panel:SetFrameStrata("LOW")
+			--[[
 			local titleBgColor = Panel:CreateTexture(nil, "BACKGROUND")
 			local color = CreateColorFromHexString("80FF7100")
 			titleBgColor:SetPoint("TOPLEFT", Panel.TitleBg)
 			titleBgColor:SetPoint("BOTTOMRIGHT", Panel.TitleBg, -0, 0)
 			titleBgColor:SetColorTexture(color:GetRGBA())
 			Panel.TitleBgColor = titleBgColor
+			--]]
 			PhaseToolkit.DisplayListFrame = Panel
-			Panel.TitleText:SetText("Outfits / DisplayIDs list")
+			--Panel.TitleText:SetText("Outfits / DisplayIDs list")
 
 			local scrollFrame = CreateFrame("ScrollFrame", nil, Panel, "FauxScrollFrameTemplate")
 			scrollFrame:SetPoint("TOPLEFT", Panel, "TOPLEFT", 10, -40)
@@ -6913,9 +6729,11 @@ local function createDisplayListFrame(DisplayData)
 							))
 						else
 							row.label:SetText(string.format(
-								"DisplayID: %s | Scale: %s | Weight: %s",
+								"ID: %s | %s | Scale: %s | Weight: %s",
 								tostring(entry.id or "?"),
-								tostring(entry.DisplayID or "?"),
+								entry.DisplayID and ("DisplayID: " .. entry.DisplayID)
+									or entry.OutfitId and ("OutfitID: " .. entry.OutfitId)
+									or "DisplayID: ?",
 								entry.scale and string.format("%.2f", entry.scale) or "?",
 								entry.weightText or (entry.weight and string.format("%.2f", entry.weight) or "?")
 							))
@@ -7948,11 +7766,14 @@ local function createPhaseTimePickerWindow(context)
 	timePickerWindow:SetSize(180, 230);
 	timePickerWindow:SetPoint("LEFT", PhaseToolkit.DeployingFrame, "RIGHT", 0, 0);
 	ButtonFrameTemplateMinimizable_HidePortrait(timePickerWindow)
-	NineSliceUtil.ApplyLayoutByName(timePickerWindow.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(timePickerWindow.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(timePickerWindow.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(timePickerWindow, PhaseToolkit.CurrentLang["Phase Time"] or "Phase Time")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(timePickerWindow.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(timePickerWindow.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(timePickerWindow, timePickerWindow.Bg)
 	timePickerWindow:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = timePickerWindow:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", timePickerWindow.TitleBg)
@@ -7961,6 +7782,7 @@ local function createPhaseTimePickerWindow(context)
 	timePickerWindow.TitleBgColor = titleBgColor
 	timePickerWindow.TitleText:SetText(PhaseToolkit.CurrentLang["Phase Time"] or "Phase Time")
 	timePickerWindow.TitleText:SetPoint("LEFT", timePickerWindow.TitleBg, "LEFT", 30, 0)
+	--]]
 
 	timePickerWindow.phaseOptionVisibleState = false
 	timePickerWindow:Hide()
@@ -8291,11 +8113,15 @@ local function createPhaseWeatherWindow(context)
 	phaseWeatherWindow:SetSize(235, 300);
 	phaseWeatherWindow:SetPoint("RIGHT", PhaseToolkit.DeployingFrame, "LEFT", 0, 0);
 	ButtonFrameTemplateMinimizable_HidePortrait(phaseWeatherWindow)
-	NineSliceUtil.ApplyLayoutByName(phaseWeatherWindow.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(phaseWeatherWindow.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(phaseWeatherWindow.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(phaseWeatherWindow, PhaseToolkit.CurrentLang["Phase Weather"] or "Phase Weather")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(phaseWeatherWindow.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(phaseWeatherWindow.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(phaseWeatherWindow, phaseWeatherWindow.Bg)
 	phaseWeatherWindow:SetFrameStrata("LOW")
+
+	--[[
 	local titleBgColor = phaseWeatherWindow:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", phaseWeatherWindow.TitleBg)
@@ -8304,6 +8130,7 @@ local function createPhaseWeatherWindow(context)
 	phaseWeatherWindow.TitleBgColor = titleBgColor
 	phaseWeatherWindow.TitleText:SetText(PhaseToolkit.CurrentLang["Phase Weather"] or "Phase Weather")
 	phaseWeatherWindow.TitleText:SetPoint("LEFT", phaseWeatherWindow.TitleBg, "LEFT", 30, 0)
+	--]]
 
 	local panelContent = {}
 
@@ -8582,12 +8409,16 @@ local function createPhaseAccessRadioButtons(context)
 	whitelistRadioButton:SetScript("OnClick", function()
 		whitelistRadioButton:SetChecked(true)
 		blacklistRadioButton:SetChecked(false)
+		if PhaseToolkit.IsPhaseWhitelist == true then return end
+		PhaseToolkit.IsPhaseWhitelist = true
 		sendAddonCmd("ph togg private ", nil)
 	end)
 
 	blacklistRadioButton:SetScript("OnClick", function()
 		whitelistRadioButton:SetChecked(false)
 		blacklistRadioButton:SetChecked(true)
+		if PhaseToolkit.IsPhaseWhitelist == false then return end
+		PhaseToolkit.IsPhaseWhitelist = false
 		sendAddonCmd("ph togg private ", nil)
 	end)
 
@@ -8670,11 +8501,16 @@ local function createPhasePermissionWindow(context)
 	phasePermissionWindow:SetSize(135, 300);
 	phasePermissionWindow:SetPoint("RIGHT", PhaseToolkit.DeployingFrame, "LEFT", 0, 0);
 	ButtonFrameTemplateMinimizable_HidePortrait(phasePermissionWindow)
-	NineSliceUtil.ApplyLayoutByName(phasePermissionWindow.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(phasePermissionWindow.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(phasePermissionWindow.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(phasePermissionWindow, PhaseToolkit.CurrentLang["Phase Perms"] or "Phase Perms")
+
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(phasePermissionWindow.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(phasePermissionWindow.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(phasePermissionWindow, phasePermissionWindow.Bg)
 	phasePermissionWindow:SetFrameStrata("LOW")
+
+	--[[
 	local titleBgColor = phasePermissionWindow:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", phasePermissionWindow.TitleBg)
@@ -8682,6 +8518,7 @@ local function createPhasePermissionWindow(context)
 	titleBgColor:SetColorTexture(color:GetRGBA())
 	phasePermissionWindow.TitleBgColor = titleBgColor
 	phasePermissionWindow.TitleText:SetText(PhaseToolkit.CurrentLang["Phase Permissions"] or "Phase Permissions")
+	--]]
 
 	phasePermissionWindow:Hide()
 	phasePermissionWindow.isHiddenByDefault = true
@@ -8891,7 +8728,7 @@ local function BuildNpcListView()
     local filtered = {}
     for _, npc in ipairs(byCategory) do
 		local name = tostring(npc.NomCreature or ""):lower()
-        if string.find(name, query) then
+        if string.find(name, query, 1, true) then
             table.insert(filtered, npc)
         end
     end
@@ -8933,16 +8770,6 @@ function PhaseToolkit.RefreshNpcListView(preserveOffset)
     PhaseToolkit.DeployingFrame.NpcListScrollFrame:UpdateRows()
 end
 
-function PhaseToolkit.RemoveNpcById(npcList, idToRemove)
-	local updatedList = {}
-	for _, npc in ipairs(npcList) do
-		if tostring(npc.IdCreature) ~= tostring(idToRemove) then
-			table.insert(updatedList, npc)
-		end
-	end
-	return updatedList
-end
-
 local function deployTagListPanel(contentContext, deployingFrameContext)
 	local AnimationGroup = PhaseToolkit.DeployingFrame.tagListPanel.animGroupDeploy
 
@@ -8960,11 +8787,15 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 	tagListPanel:SetSize(235, 300);
 	tagListPanel:SetPoint("RIGHT", PhaseToolkit.DeployingFrame, "LEFT", 0, 20);
 	ButtonFrameTemplateMinimizable_HidePortrait(tagListPanel)
-	NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(tagListPanel, PhaseToolkit.CurrentLang["Tag List"] or "Tag List")
+
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(tagListPanel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(tagListPanel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(tagListPanel, tagListPanel.Bg)
 	tagListPanel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = tagListPanel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", tagListPanel.TitleBg)
@@ -8973,6 +8804,7 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 	tagListPanel.TitleBgColor = titleBgColor
 	tagListPanel.TitleText:SetText("Tag list")
 	tagListPanel.TitleText:SetPoint("LEFT", tagListPanel.TitleBg, "LEFT", 30, 0)
+	--]]
 
 	local panelContent = {}
 
@@ -8988,7 +8820,7 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 
 	local fetchCategoryButton = CreateFrame("Button", nil, tagListPanel, "UIPanelButtonTemplate")
 	fetchCategoryButton:SetSize(20, 20)
-	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 2, -1)
+	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 2, 3)
 	fetchCategoryButton.icon = fetchCategoryButton:CreateTexture(nil, "OVERLAY")
 	fetchCategoryButton.icon:SetTexture("Interface\\AddOns\\"..addonName.."\\assets\\BPMRefreshButton.blp")
 	fetchCategoryButton.icon:SetAllPoints()
@@ -9006,7 +8838,7 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 
 	local helpButton = CreateFrame("Button", nil, tagListPanel, "UIPanelButtonTemplate")
 	helpButton:SetSize(20, 20)
-	helpButton:SetPoint("LEFT", fetchCategoryButton, "RIGHT", 2, -1)
+	helpButton:SetPoint("LEFT", fetchCategoryButton, "RIGHT", 2, 0)
 	helpButton:SetText("?")
 	helpButton:SetFrameStrata("HIGH")
 	helpButton:SetScript("OnEnter", function(self)
@@ -9023,11 +8855,15 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 			inputFrame:SetSize(235, 90)
 			inputFrame:SetPoint("BOTTOM", tagListPanel, "TOP", 0, 2.5)
 			ButtonFrameTemplateMinimizable_HidePortrait(inputFrame)
-			NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+			applyEpsiLibFrameBorder(inputFrame, PhaseToolkit.CurrentLang["Create Category"] or "Create Category")
+
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(inputFrame.NineSlice, 0.8, true)
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(inputFrame.NineSlice, 0.4)
 			EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(inputFrame, inputFrame.Bg)
 			inputFrame:SetFrameStrata("DIALOG")
+			--[[
 			local inputTitleBgColor = inputFrame:CreateTexture(nil, "BACKGROUND")
 			local inputTitleColor = CreateColorFromHexString("80FF7100")
 			inputTitleBgColor:SetPoint("TOPLEFT", inputFrame.TitleBg)
@@ -9036,6 +8872,7 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 			inputFrame.TitleBgColor = inputTitleBgColor
 			inputFrame.TitleText:SetText("Create Category")
 			inputFrame.TitleText:SetPoint("LEFT", inputFrame.TitleBg, "LEFT", 30, 0)
+			--]]
 
 			local deployAnimation = inputFrame:CreateAnimationGroup("DeployNpcCategoryInputFrame")
 			local deployFade = deployAnimation:CreateAnimation("Alpha")
@@ -9256,14 +9093,14 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 				local fullName = category.name or ""
 				SetCroppedTextWithTooltip(row, row.label, fullName, 180)
 				row.category=category
-				row.EditionMode = (PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.id == category.id) or false
+				row.EditionMode = (PhaseToolkit.NPCselectedCategory and PhaseToolkit.NPCselectedCategory.id == category.id) or false
 
 				row.deleteButton:SetScript("OnClick", function()
 					StaticPopup_Show("CONFIRM_DELETE_CATEGORY_NPC", nil, nil, {
 						deleteIndex = tagIndex,
 						funcOnYes = function()
-							if PhaseToolkit.SelectedCategory and PhaseToolkit.SelectedCategory.id == category.id then
-								PhaseToolkit.SelectedCategory = nil
+							if PhaseToolkit.NPCselectedCategory and PhaseToolkit.NPCselectedCategory.id == category.id then
+								PhaseToolkit.NPCselectedCategory = nil
 							end
 							deleteKeyFromArray(PhaseToolkit.NPCcategoryToFilterPool, category.id)
 							PhaseToolkit.RefreshNpcListView(true)
@@ -9274,9 +9111,9 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 
 				row:SetScript("OnMouseDown", function(self, button)
 					if button == "LeftButton" then
-						if PhaseToolkit.SelectedCategory then
-							if PhaseToolkit.SelectedCategory.id ~= category.id then
-								PhaseToolkit.SelectedCategory = nil
+						if PhaseToolkit.NPCselectedCategory then
+							if PhaseToolkit.NPCselectedCategory.id ~= category.id then
+								PhaseToolkit.NPCselectedCategory = nil
 							else
 								keepOnlyNpcCategoryInFilterPool(category.id)
 							end
@@ -9292,7 +9129,7 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 						scrollFrame.refreshTagListPreserveOffset()
 					end
 					if button == "RightButton" then
-						local willSelect = (not PhaseToolkit.SelectedCategory) or (PhaseToolkit.SelectedCategory.id ~= category.id)
+						local willSelect = (not PhaseToolkit.NPCselectedCategory) or (PhaseToolkit.NPCselectedCategory.id ~= category.id)
 						if willSelect then
 							local isSameDisplayed = (#PhaseToolkit.NPCcategoryToFilterPool == 1) and isKeyInArray(PhaseToolkit.NPCcategoryToFilterPool, category.id)
 							if not isSameDisplayed then
@@ -9300,15 +9137,15 @@ function PhaseToolkit.CreateTagList(contentContext, deployingFrameContext)
 							end
 						end
 
-						if not PhaseToolkit.SelectedCategory then
-							PhaseToolkit.SelectedCategory = category
+						if not PhaseToolkit.NPCselectedCategory then
+							PhaseToolkit.NPCselectedCategory = category
 							row.EditionMode = true
 						else
-							if PhaseToolkit.SelectedCategory.id == category.id then
-								PhaseToolkit.SelectedCategory = nil
+							if PhaseToolkit.NPCselectedCategory.id == category.id then
+								PhaseToolkit.NPCselectedCategory = nil
 								row.EditionMode = false
 							else
-								PhaseToolkit.SelectedCategory = category
+								PhaseToolkit.NPCselectedCategory = category
 								row.EditionMode = true
 							end
 						end
@@ -9575,14 +9412,14 @@ function PhaseToolkit.OpenNpcList()
 		-- if we are on ADD mode, we add the npc to the selected category, if we are on REMOVE mode, we remove it from the selected category
 		row.categoryManagementButton:SetScript("OnMouseDown", function(self, button)
 			if button == "LeftButton" and self:GetParent() and self:GetParent().npcId then
-				if PhaseToolkit.SelectedCategory then
+				if PhaseToolkit.NPCselectedCategory then
 					if self:GetParent().categoryManagementState == "ADD" then
-						tinsert(PhaseToolkit.SelectedCategory.members,self:GetParent().npcId)
+						tinsert(PhaseToolkit.NPCselectedCategory.members,self:GetParent().npcId)
 						self:GetParent().categoryManagementState = "REMOVE"
 						row.categoryManagementButton.icon:SetTexture("Interface\\AddOns\\"..addonName.."\\assets\\BPMBackButton.blp")
 					else
-						if(isKeyInArray(PhaseToolkit.SelectedCategory.members,self:GetParent().npcId)) then
-							PhaseToolkit.SelectedCategory.members = deleteKeyFromArray(PhaseToolkit.SelectedCategory.members,self:GetParent().npcId)
+						if(isKeyInArray(PhaseToolkit.NPCselectedCategory.members,self:GetParent().npcId)) then
+							PhaseToolkit.NPCselectedCategory.members = deleteKeyFromArray(PhaseToolkit.NPCselectedCategory.members,self:GetParent().npcId)
 							self:GetParent().categoryManagementState = "ADD"
 							row.categoryManagementButton.icon:SetTexture("Interface\\AddOns\\"..addonName.."\\assets\\BPMAddButton.blp")
 						end
@@ -9659,7 +9496,7 @@ function PhaseToolkit.OpenNpcList()
 				row.npcId = npcData.IdCreature
 				local fullName = npcData.NomCreature or ""
 				SetCroppedTextWithTooltip(row, row.label, fullName, 210)
-				if(PhaseToolkit.SelectedCategory) then
+				if(PhaseToolkit.NPCselectedCategory) then
 					row.deleteButton:Hide()
 					row.categoryManagementButton:Show()
 				else
@@ -9748,7 +9585,7 @@ local function BuildTeleListView()
 	local filtered = {}
 	for _, teleName in ipairs(byCategory) do
 		local name = tostring(teleName or ""):lower()
-		if string.find(name, query) then
+		if string.find(name, query, 1, true) then
 			table.insert(filtered, teleName)
 		end
 	end
@@ -9854,11 +9691,14 @@ function PhaseToolkit.CreateTeleTagList(contentContext, deployingFrameContext)
 	tagListPanel:SetSize(235, 300)
 	tagListPanel:SetPoint("RIGHT", PhaseToolkit.DeployingFrame, "LEFT", 0, 20)
 	ButtonFrameTemplateMinimizable_HidePortrait(tagListPanel)
-	NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(tagListPanel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(tagListPanel, PhaseToolkit.CurrentLang["Tele Tag List"] or "Tele Tag List")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(tagListPanel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(tagListPanel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(tagListPanel, tagListPanel.Bg)
 	tagListPanel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = tagListPanel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", tagListPanel.TitleBg)
@@ -9867,6 +9707,7 @@ function PhaseToolkit.CreateTeleTagList(contentContext, deployingFrameContext)
 	tagListPanel.TitleBgColor = titleBgColor
 	tagListPanel.TitleText:SetText("Tele Tag List")
 	tagListPanel.TitleText:SetPoint("LEFT", tagListPanel.TitleBg, "LEFT", 30, 0)
+	--]]
 
 	local panelContent = {}
 
@@ -9881,7 +9722,7 @@ function PhaseToolkit.CreateTeleTagList(contentContext, deployingFrameContext)
 
 	local fetchCategoryButton = CreateFrame("Button", nil, tagListPanel, "UIPanelButtonTemplate")
 	fetchCategoryButton:SetSize(20, 20)
-	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 2, -1)
+	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 2, 3)
 	fetchCategoryButton.icon = fetchCategoryButton:CreateTexture(nil, "OVERLAY")
 	fetchCategoryButton.icon:SetTexture("Interface\\AddOns\\"..addonName.."\\assets\\BPMRefreshButton.blp")
 	fetchCategoryButton.icon:SetAllPoints()
@@ -9904,11 +9745,14 @@ function PhaseToolkit.CreateTeleTagList(contentContext, deployingFrameContext)
 			inputFrame:SetSize(235, 90)
 			inputFrame:SetPoint("BOTTOM", tagListPanel, "TOP", 0, 2.5)
 			ButtonFrameTemplateMinimizable_HidePortrait(inputFrame)
-			NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+			--NineSliceUtil.ApplyLayoutByName(inputFrame.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+			applyEpsiLibFrameBorder(inputFrame, PhaseToolkit.CurrentLang["Create Category"] or "Create Category")
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(inputFrame.NineSlice, 0.8, true)
 			EpsilonLib.Utils.NineSlice.CropNineSliceCorners(inputFrame.NineSlice, 0.4)
 			EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(inputFrame, inputFrame.Bg)
 			inputFrame:SetFrameStrata("DIALOG")
+			--[[
 			local inputTitleBgColor = inputFrame:CreateTexture(nil, "BACKGROUND")
 			local inputTitleColor = CreateColorFromHexString("80FF7100")
 			inputTitleBgColor:SetPoint("TOPLEFT", inputFrame.TitleBg)
@@ -9917,6 +9761,7 @@ function PhaseToolkit.CreateTeleTagList(contentContext, deployingFrameContext)
 			inputFrame.TitleBgColor = inputTitleBgColor
 			inputFrame.TitleText:SetText("Create Category")
 			inputFrame.TitleText:SetPoint("LEFT", inputFrame.TitleBg, "LEFT", 30, 0)
+			--]]
 
 			local deployAnimation = inputFrame:CreateAnimationGroup("DeployTeleCategoryInputFrame")
 			local deployFade = deployAnimation:CreateAnimation("Alpha")
@@ -10693,6 +10538,7 @@ local function createItemSlotButton(context)
 		if button == "RightButton" then
 			self.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
 			PhaseToolkit.itemCreatorData.itemLink = nil
+			PhaseToolkit.itemCreatorData.selectedIcon = nil
 			GameTooltip:Hide()
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText("Drop an Item here to use it as a Template for the Item Forge.",1,1,1)
@@ -10702,6 +10548,15 @@ local function createItemSlotButton(context)
 
 	tinsert(context, itemDropSlot)
 	PhaseToolkit.DeployingFrame.ItemDropSlot = itemDropSlot
+end
+
+local function sendForgeCommandDebounced(editBox, command, overrideMessages)
+	if editBox.forgeCommandTimer then
+		editBox.forgeCommandTimer:Cancel()
+	end
+	editBox.forgeCommandTimer = C_Timer.NewTimer(0.5, function()
+		sendAddonCmd(command, nil, overrideMessages)
+	end)
 end
 
 local function createItemForgeNameInput(context)
@@ -10720,23 +10575,18 @@ local function createItemForgeNameInput(context)
 	nameInput.label:SetFontObject(GameTooltipTextSmall)
 
 	nameInput:SetScript("OnEnterPressed", function(self)
-		local itemName = self:GetText()
-		if itemName and itemName ~= "" then
-			PhaseToolkit.itemCreatorData.itemName = itemName
-		end
-		if PhaseToolkit.itemCreatorData.itemLink then
-			sendAddonCmd(buildItemForgeCommand("name",{PhaseToolkit.itemCreatorData.itemLink},itemName),nil,false)
-		end
 		self:ClearFocus()
 	end)
 
-	nameInput:SetScript("OnTextChanged", function(self)
+	nameInput:SetScript("OnTextChanged", function(self, userInput)
 		local itemName = self:GetText()
-		if itemName and itemName ~= "" then
-			PhaseToolkit.itemCreatorData.itemName = itemName
+		if itemName == "" then
+			PhaseToolkit.itemCreatorData.itemName = nil
+			return
 		end
-		if PhaseToolkit.itemCreatorData.itemLink then
-			sendAddonCmd(buildItemForgeCommand("name",{PhaseToolkit.itemCreatorData.itemLink},itemName),nil,false)
+		PhaseToolkit.itemCreatorData.itemName = itemName
+		if userInput and PhaseToolkit.itemCreatorData.itemLink then
+			sendForgeCommandDebounced(self, buildItemForgeCommand("name",{PhaseToolkit.itemCreatorData.itemLink},itemName), false)
 		end
 	end)
 
@@ -10762,9 +10612,12 @@ local function createItemForgeDescriptionEditbox(context)
 	--change the font size
 	descriptionFrame.label:SetFontObject(GameTooltipTextSmall)
 
-	descriptionFrame.ScrollFrame.EditBox:SetScript("OnTextChanged", function(self)
+	descriptionFrame.ScrollFrame.EditBox:SetScript("OnTextChanged", function(self, userInput)
 		local maxDescriptionSize=238-(string.len("f i s de ")+string.len(PhaseToolkit.itemCreatorData.itemLink or ""))
 		PhaseToolkit.itemCreatorData.itemDescription = self:GetText()
+		if not userInput then
+			return
+		end
 		if PhaseToolkit.debugMode then
 			print("[ItemDescription] OnTextChanged len="..tostring(string.len(self:GetText())).." maxDescriptionSize="..tostring(maxDescriptionSize).." itemLink="..tostring(PhaseToolkit.itemCreatorData.itemLink))
 		end
@@ -10774,10 +10627,7 @@ local function createItemForgeDescriptionEditbox(context)
 				if PhaseToolkit.debugMode then
 					print("[ItemDescription] sending command (len="..tostring(command and #command or -1)..") : "..tostring(command))
 				end
-				local ok, err = pcall(sendAddonCmd, command, nil, false)
-				if not ok then
-					print("[ItemDescription] Error while sending description: "..tostring(err))
-				end
+				sendForgeCommandDebounced(self, command, false)
 				PhaseToolkit.HideTooltip()
 				self:SetScript("OnEnter",nil)
 				self:SetScript("OnLeave",nil)
@@ -10788,14 +10638,7 @@ local function createItemForgeDescriptionEditbox(context)
 			if PhaseToolkit.debugMode then
 				print("[ItemDescription] too long for a single addon message, will be sent as a single auto-split chat message when you're done editing")
 			end
-			local border = descriptionFrame:CreateTexture(nil, "BACKGROUND")
-			border:SetPoint("TOPLEFT", -2, 2)
-			border:SetPoint("BOTTOMRIGHT", 2, -2)
 			self:SetScript("OnLeave",function() PhaseToolkit.HideTooltip() end)
-
-			C_Timer.After(1.5, function()
-				border:SetColorTexture(1, 0, 0, 0)
-			end)
 		end
 	end)
 
@@ -10828,11 +10671,15 @@ local function createCharacterWhitelistPanel(context)
 	panel:SetSize(200, 300)
 	panel:SetPoint("BOTTOMLEFT", PhaseToolkit.DeployingFrame, "BOTTOMRIGHT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Character Whitelist"] or "Character Whitelist")
+
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -10841,6 +10688,7 @@ local function createCharacterWhitelistPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Character Whitelist"] or "Character Whitelist")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -11021,11 +10869,15 @@ local function createPhaseMemberWhitelistPanel(context)
 	panel:SetSize(200, 300)
 	panel:SetPoint("BOTTOMLEFT", PhaseToolkit.DeployingFrame, "BOTTOMRIGHT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Phase Member Whitelist"] or "Phase Member Whitelist")
+
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -11034,6 +10886,7 @@ local function createPhaseMemberWhitelistPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Phase Member Whitelist"] or "Phase Member Whitelist")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -11209,11 +11062,14 @@ local function createPhaseOfficerWhitelistPanel(context)
 	panel:SetSize(200, 300)
 	panel:SetPoint("BOTTOMLEFT", PhaseToolkit.DeployingFrame, "BOTTOMRIGHT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Phase Officer Whitelist"] or "Phase Officer Whitelist")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -11222,6 +11078,7 @@ local function createPhaseOfficerWhitelistPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Phase Officer Whitelist"] or "Phase Officer Whitelist")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -11397,11 +11254,15 @@ local function createItemPropertyPanel(context)
 	panel:SetSize(200, 300)
 	panel:SetPoint("BOTTOMRIGHT", PhaseToolkit.DeployingFrame, "BOTTOMLEFT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Item Property Panel"] or "Item Property Panel")
+
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -11410,6 +11271,7 @@ local function createItemPropertyPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Item Property Panel"] or "Item Property Panel")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -11551,6 +11413,19 @@ local function createItemPropertyPanel(context)
 
 	tinsert(context, panel)
 	PhaseToolkit.DeployingFrame.itemPropertyPanel = panel
+	PhaseToolkit.DeployingFrame.itemPropertyPanel.refreshCheckboxes = function()
+		local itemProperty = PhaseToolkit.itemCreatorData.itemProperty
+		adderPropertyCheckbox:SetChecked(itemProperty["adder"])
+		addItemAnyoneCheckbox:SetChecked(itemProperty["additem"]["anyone"])
+		addItemCharacterCheckbox:SetChecked(itemProperty["additem"]["character"])
+		addItemMemberCheckbox:SetChecked(itemProperty["additem"]["member"])
+		addItemOfficerCheckbox:SetChecked(itemProperty["additem"]["officer"])
+		copyPropertyCheckbox:SetChecked(itemProperty["copy"])
+		creatorPropertyCheckbox:SetChecked(itemProperty["creator"])
+		infoPropertyCheckbox:SetChecked(itemProperty["info"])
+		lookupPropertyCheckbox:SetChecked(itemProperty["lookup"])
+	end
+
 	createSidePanelAnimations(PhaseToolkit.DeployingFrame.itemPropertyPanel, "itemForgeLeftPanelOpened", "RIGHT")
 end
 
@@ -11568,11 +11443,14 @@ local function createItemMainConfigurationPanel(context)
 	panel:SetSize(200, 350)
 	panel:SetPoint("BOTTOMRIGHT", PhaseToolkit.DeployingFrame, "BOTTOMLEFT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Main Configuration"] or "Main Configuration")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -11581,6 +11459,7 @@ local function createItemMainConfigurationPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Main Configuration"] or "Main Configuration")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -11657,6 +11536,7 @@ local function createItemMainConfigurationPanel(context)
 	end)
 
 	tinsert(context,copyDisplayItemSlot)
+	panel.copyDisplayItemSlot = copyDisplayItemSlot
 
 	local itemAppearanceID = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
 	itemAppearanceID:SetSize(80, 20)
@@ -11674,6 +11554,7 @@ local function createItemMainConfigurationPanel(context)
 		ClearCursor()
 	end)
 
+	panel.itemAppearanceID = itemAppearanceID
 	itemAppearanceID.label = itemAppearanceID:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	itemAppearanceID.label:SetPoint("BOTTOM", itemAppearanceID, "TOP", 0, 2)
 	itemAppearanceID.label:SetText(PhaseToolkit.CurrentLang["Appearance ID"] or "Appearance ID")
@@ -12034,11 +11915,14 @@ local function createItemSubConfigurationPanel(context)
 	panel:SetSize(300, 200)
 	panel:SetPoint("BOTTOMRIGHT", PhaseToolkit.DeployingFrame, "BOTTOMLEFT", 0, 0)
 	ButtonFrameTemplateMinimizable_HidePortrait(panel)
-	NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(panel.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	applyEpsiLibFrameBorder(panel, PhaseToolkit.CurrentLang["Sub Configuration"] or "Sub Configuration")
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.8, true)
 	EpsilonLib.Utils.NineSlice.CropNineSliceCorners(panel.NineSlice, 0.4)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(panel, panel.Bg)
 	panel:SetFrameStrata("LOW")
+	--[[
 	local titleBgColor = panel:CreateTexture(nil, "BACKGROUND")
 	local color = CreateColorFromHexString("80FF7100")
 	titleBgColor:SetPoint("TOPLEFT", panel.TitleBg)
@@ -12047,6 +11931,7 @@ local function createItemSubConfigurationPanel(context)
 	panel.TitleBgColor = titleBgColor
 	panel.TitleText:SetText(PhaseToolkit.CurrentLang["Sub Configuration"] or "Sub Configuration")
 	panel.TitleText:SetPoint("LEFT", panel.TitleBg, "LEFT", 30, 0)
+	--]]
 	panel:Hide()
 	panel.isHiddenByDefault = true
 
@@ -12346,10 +12231,12 @@ local function forgeItem()
 			tinsert(commands, buildItemForgeCommand("name", {PhaseToolkit.itemCreatorData.itemLink,PhaseToolkit.itemCreatorData.itemName}))
 		end
 
-		if PhaseToolkit.itemCreatorData.itemDescription then
+		-- The description box stores "" as soon as it's emptied (e.g. by Reset Forge), and an empty description is a syntax error that would stop the chain
+		if PhaseToolkit.itemCreatorData.itemDescription and PhaseToolkit.itemCreatorData.itemDescription ~= "" then
 			local maxDescriptionSize=238-(string.len("f i s de ")+string.len(PhaseToolkit.itemCreatorData.itemLink))
 			if string.len(PhaseToolkit.itemCreatorData.itemDescription)>maxDescriptionSize then
-				sendItemDescriptionInChunk("f i s de "..PhaseToolkit.itemCreatorData.itemLink.." "..PhaseToolkit.itemCreatorData.itemDescription)
+				-- Single call on purpose, see the description box's OnEditFocusLost
+				SendChatMessage(".f i s de "..PhaseToolkit.itemCreatorData.itemLink.." "..PhaseToolkit.itemCreatorData.itemDescription, "GUILD")
 			else
 				tinsert(commands, buildItemForgeCommand("description", {PhaseToolkit.itemCreatorData.itemLink,PhaseToolkit.itemCreatorData.itemDescription}))
 			end
@@ -12390,15 +12277,18 @@ local function forgeItem()
 			tinsert(commands, buildItemForgeCommand("icon", {PhaseToolkit.itemCreatorData.itemLink},PhaseToolkit.itemCreatorData.selectedIcon))
 		end
 
+		-- Last on purpose: the server refuses it on weapons and armor, which would stop the chain
+		local stackableSize = tonumber(PhaseToolkit.itemCreatorData.stackableSize)
+		if stackableSize and stackableSize > 1 then
+			tinsert(commands, buildItemForgeCommand("stackable", {PhaseToolkit.itemCreatorData.itemLink}, tostring(stackableSize)))
+		end
+
 		if #commands > 0 then
 			sendAddonCommandChain(commands, function(success, allReturnMessages)
-				-- Command chain completed
-				-- Reset everything after all commands are done
-				PhaseToolkit.itemCreatorData = PhaseToolkit.GetDefaultItemCreatorData()
-
 				if success then
-					print("Item Forging done !\nyou can use your item !")
+					print("Item Forging done !\nYou can keep editing this item, or press Reset Forge to start a new one.")
 				else
+					print("Some settings were not applied to this item. Press Reset Forge to start a new one.")
 					if(PhaseToolkit.debugMode) then
 						print("Item Forging had some issues. Here are the errors:")
 						dump(allReturnMessages)
@@ -12406,8 +12296,11 @@ local function forgeItem()
 						print("Item Forging had some issues. Run : /run PhaseToolkit.debugMode=true\nThen try again and check the chat for errors, if needed create a bug report.")
 					end
 				end
-				ContainerFrame_UpdateAll()
+				updateContainers()
 			end, false)
+		else
+			print("Item Forging done !\nYou can keep editing this item, or press Reset Forge to start a new one.")
+			updateContainers()
 		end
 
 	else
@@ -12418,39 +12311,59 @@ end
 
 local function createItemAndContinue()
 	if(PhaseToolkit.itemCreatorData.itemLink==nil) then
+		if PhaseToolkit.isCreatingForgeItem then return end
+		PhaseToolkit.isCreatingForgeItem = true
+		print("Forging your item...")
+
 		local previousItems = updateBagContents()
-		PhaseToolkit.DeployingFrame:RegisterEvent("BAG_UPDATE")
-		PhaseToolkit.DeployingFrame:SetScript("OnEvent",function(self, event, arg1) C_Timer.After(1, function()
-			if event == "BAG_UPDATE" then
-				for _, itemID in ipairs(PhaseToolkit.currentItems) do
-					if not tContains(previousItems, itemID) then
-						local itemName, itemLink = GetItemInfo(itemID)
+		-- Own frame: DeployingFrame's OnEvent already handles PLAYER_TARGET_CHANGED
+		local listener = CreateFrame("Frame")
+		local resolved = false
 
-						if itemLink == nil then
-							-- ItemLink failed. Let's generate a fake link.
-							itemLink = minItemLink:format(tonumber(itemID), "TempLink")
-						end
+		C_Timer.After(10, function()
+			if resolved then return end
+			resolved = true
+			PhaseToolkit.isCreatingForgeItem = false
+			listener:UnregisterEvent("BAG_UPDATE")
+			print("Item Forging failed: the new item never showed up in your bags.")
+		end)
 
-						PhaseToolkit.itemCreatorData.itemLink=itemLink
-						forgeItem()
+		listener:RegisterEvent("BAG_UPDATE")
+		listener:SetScript("OnEvent",function() C_Timer.After(0.5, function()
+			if resolved then return end
+			for _, itemID in ipairs(updateBagContents()) do
+				if not tContains(previousItems, itemID) then
+					resolved = true
+					PhaseToolkit.isCreatingForgeItem = false
+					listener:UnregisterEvent("BAG_UPDATE")
+
+					local itemName, itemLink = GetItemInfo(itemID)
+
+					if itemLink == nil then
+						-- ItemLink failed. Let's generate a fake link.
+						itemLink = minItemLink:format(tonumber(itemID), "TempLink")
 					end
+
+					PhaseToolkit.itemCreatorData.itemLink=itemLink
+					if not PhaseToolkit.itemCreatorData.selectedIcon then
+						PhaseToolkit.DeployingFrame.ItemDropSlot.icon:SetTexture(GetItemIcon(itemID) or "Interface\\Icons\\INV_Misc_QuestionMark")
+					end
+					forgeItem()
+					return
 				end
-				previousItems = PhaseToolkit.currentItems
 			end
-		end)
-	end);
+		end) end)
 
-		SendChatMessage(".forge item create")
-		C_Timer.After(1, function()
-			PhaseToolkit.currentItems=updateBagContents()
-
-		end)
+		SendChatMessage(".forge item create", IsInGuild() and "GUILD" or "SAY")
 	end
 end
 
 
 local function startItemForge()
-	print("Forging your item...")
+	if PhaseToolkit.itemCreatorData.itemLink then
+		print("Your changes are already applied live to the dropped item.")
+		return
+	end
 	createItemAndContinue()
 end
 
@@ -12472,6 +12385,9 @@ local function resetForge()
 	PhaseToolkit.DeployingFrame.itemForgeDescriptionFrame:SetText("")
 	PhaseToolkit.DeployingFrame.midButtons.stackableSizeInput:SetNumber(1)
 	PhaseToolkit.DeployingFrame.ItemDropSlot.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+	PhaseToolkit.DeployingFrame.itemMainConfigurationPanel.copyDisplayItemSlot.icon:Hide()
+	PhaseToolkit.DeployingFrame.itemMainConfigurationPanel.itemAppearanceID:SetText("")
+	PhaseToolkit.DeployingFrame.itemPropertyPanel.refreshCheckboxes()
 	PhaseToolkit.refreshAllItemCreatorScrollFrame()
 
 end
@@ -12648,13 +12564,11 @@ local function createItemMidButtons(context)
 	stackableSizeInput:SetNumber(1)
 	stackableSizeInput:SetJustifyH("CENTER")
 	stackableSizeInput:SetMaxLetters(4)
-	stackableSizeInput:SetScript("OnTextChanged", function(self)
+	stackableSizeInput:SetScript("OnTextChanged", function(self, userInput)
 		local number = self:GetText()
-		if number then
-			PhaseToolkit.itemCreatorData.stackableSize = number
-			if(PhaseToolkit.itemCreatorData.itemLink) then
-				sendAddonCmd(buildItemForgeCommand("stackable", {PhaseToolkit.itemCreatorData.itemLink}, tostring(PhaseToolkit.itemCreatorData.stackableSize)))
-			end
+		PhaseToolkit.itemCreatorData.stackableSize = number
+		if userInput and number ~= "" and PhaseToolkit.itemCreatorData.itemLink then
+			sendForgeCommandDebounced(self, buildItemForgeCommand("stackable", {PhaseToolkit.itemCreatorData.itemLink}, number))
 		end
 	end)
 
@@ -12675,20 +12589,25 @@ local function createItemMidButtons(context)
 	openIconSelectorButton:SetPoint("BOTTOM", parentFrame, "BOTTOM", 0, 5)
 	openIconSelectorButton:SetScript("OnClick", function()
 		if EpsilonLibIconPicker and EpsilonLibIconPicker:IsShown() then
-			EpsilonLibIconPicker:SetPoint("TOP", PhaseToolkit.DeployingFrame, "BOTTOM", 0, -5)
-			EpsilonLibIconPicker:SetMovable(true)
 			EpsilonLibIconPicker_Close()
 		else
-			EpsilonLibIconPicker_Open(function(iconPath,iconName,iconId)
+			local picker = EpsilonLibIconPicker_Open(function(iconPath,iconName,iconId)
 				PhaseToolkit.itemCreatorData.selectedIcon = iconId
+				local dropSlotIcon = PhaseToolkit.DeployingFrame.ItemDropSlot.icon
 				if PhaseToolkit.itemCreatorData.itemLink then
-					sendAddonCmd(buildItemForgeCommand("icon", {PhaseToolkit.itemCreatorData.itemLink}, iconId))
+					sendAddonCmd(buildItemForgeCommand("icon", {PhaseToolkit.itemCreatorData.itemLink}, iconId), function(success)
+						if success then
+							dropSlotIcon:SetTexture(iconPath)
+							updateContainers()
+						end
+					end)
+				else
+					dropSlotIcon:SetTexture(iconPath)
 				end
-				PhaseToolkit.DeployingFrame.ItemDropSlot.icon:SetTexture(iconPath)
-				EpsilonLibIconPicker:SetMovable(true)
-			end, true, true)
-			EpsilonLibIconPicker:SetPoint("TOP", PhaseToolkit.DeployingFrame, "BOTTOM", 0, -5)
-			EpsilonLibIconPicker:SetMovable(false)
+			end, true, true, false)
+			local deployingFrame = PhaseToolkit.DeployingFrame
+			local scale = deployingFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+			picker:SetPoint("TOP", UIParent, "BOTTOMLEFT", deployingFrame:GetCenter() * scale, deployingFrame:GetBottom() * scale - 5)
 		end
 	end)
 
@@ -12821,31 +12740,6 @@ end
 --#region Listes
 -- -- -- -- -- -- -- -- -- -- -- --
 --=============================== Teleport Retrieval ===========================--
-local function parseTeleReplies(isCommandSuccessful, repliesList)
-	-- Only do the job if the command is successful
-	if (isCommandSuccessful) then
-		for i = 1, #repliesList do
-			message = repliesList[i]
-			message = message:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
-			-- get if the message is the header 'we have found blabla'
-			local isHeader = string.find(message, 'We have found ') ~= nil
-			-- get the Tele Name
-			local teleName = string.match(message, "%[(.+)%]")
-
-			teleName = teleName:gsub("%[", ""):gsub("%]", "")
-
-			if not isHeader then
-				table.insert(PhaseToolkit.teleList, teleName)
-			end
-		end
-	end
-end
-
-function PhaseToolkit.PhaseTeleListSystemMessageCounter()
-	PhaseToolkit.teleList = {}
-	-- Use Epsilib to get the tele list (first page)
-	sendAddonCmd("ph tele list", parseTeleReplies, false)
-end
 -- -- -- -- -- -- -- -- -- -- -- --
 --#endregion
 -- -- -- -- -- -- -- -- -- -- -- --
@@ -12859,6 +12753,9 @@ SlashCmdList["PTK"] = function(msg)
 end
 
 function PhaseToolkit.parseForDisplayId(isCommandSuccessful, repliesList)
+	if not isCommandSuccessful or not repliesList or not repliesList[1] then
+		return
+	end
 	local message = repliesList[1];
 	message = message:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "")
 
@@ -12921,403 +12818,6 @@ end
 -- -- -- -- -- -- -- -- -- -- -- --
 --#region Category System NPC
 -- -- -- -- -- -- -- -- -- -- -- --
-function PhaseToolkit.resetNPCFrame()
--- Reset editing state when panel is closed
-	PhaseToolkit.NPCselectedCategory = nil
-	PhaseToolkit.NPCselectedCategoryIndex = nil
-	if PhaseToolkit.categoryPanelNPC and PhaseToolkit.categoryPanelNPC.editingLabel then
-		PhaseToolkit.categoryPanelNPC.editingLabel:Hide()
-	end
-	if(PhaseToolkit.IsCurrentlyFilteringNpcViaText) then
-		PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-	else
-		PhaseToolkit.UpdatePNJPagination(PhaseToolkit.creatureList)
-	end
-end
-
-function PhaseToolkit.openNpcCategoryPanel()
-	local baseWidth=200
-	local minWidth = 220
-	if PhaseToolkit.categoryPanelNPC and PhaseToolkit.categoryPanelNPC:IsShown() then
-		PhaseToolkit.categoryPanelNPC:Hide()
-		PhaseToolkit.categoryPanelNPC = nil
-		for i = 1, 7 do
-            local categoryFrame = _G["PTK_CATEGORY_FRAME"..i]
-            if categoryFrame then
-                categoryFrame:Hide()
-                _G["PTK_CATEGORY_FRAME"..i] = nil
-            end
-        end
-		PhaseToolkit.resetNPCFrame()
-		return
-	end
-	PhaseToolkit.categoryPanelNPC = CreateFrame("Frame", "CategoryPanel", PhaseToolkit.NPCCustomiserMainFrame, "BasicFrameTemplateWithInset")
-	PhaseToolkit.categoryPanelNPC:SetSize(minWidth, 320)
-	PhaseToolkit.categoryPanelNPC:SetPoint("TOPLEFT", PhaseToolkit.PNJFrame, "TOPRIGHT", 5, 0)
-	PhaseToolkit.categoryPanelNPC:EnableMouse(true)
-
-	PhaseToolkit.categoryPanelNPC:SetScript("OnHide",PhaseToolkit.resetNPCFrame)
-
-
-	local scrollFrame = CreateFrame("ScrollFrame", "CategoryScrollFrame", PhaseToolkit.categoryPanelNPC, "FauxScrollFrameTemplate")
-	scrollFrame:SetSize(PhaseToolkit.categoryPanelNPC:GetWidth() - 20, PhaseToolkit.categoryPanelNPC:GetHeight() - 50)
-	scrollFrame:SetPoint("TOPLEFT", PhaseToolkit.categoryPanelNPC, "TOPLEFT", 10, -40)
-	scrollFrame.ScrollBar:Hide()
-
-	scrollFrame.ScrollBar = CreateFrame("Slider", nil, scrollFrame, "UIPanelScrollBarTemplate")
-	scrollFrame.ScrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 20, -16)
-	scrollFrame.ScrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 4, 16)
-	scrollFrame.ScrollBar:SetMinMaxValues(0, math.floor(#PhaseToolkit.NPCcategoryList/7))
-	scrollFrame.ScrollBar:SetValueStep(1)
-	scrollFrame.ScrollBar.scrollStep = 1
-	scrollFrame.ScrollBar:SetValue(0)
-	scrollFrame.ScrollBar:SetWidth(16)
-	scrollFrame.ScrollBar:SetScript("OnValueChanged", function(self, value)
-		self:GetParent():SetVerticalScroll(value)
-	end)
-
-
-
-	local content = CreateFrame("Frame", nil, PhaseToolkit.categoryPanelNPC)
-	content:SetSize(180, 300) -- Adjust size as needed
-	content:SetPoint("TOPLEFT", 5, -5)
-	content:Show()
-
-	local categoryFrameHeight = 40
-	local categoryFrameSpacing = 5
-
-
-	local function handleRightClickBehaviour(self,category,categoryFrame,index)
-		if(PhaseToolkit.NPCselectedCategoryIndex) then
-			if(PhaseToolkit.NPCselectedCategory.id ~= category.id) then
-				local reducedIndex = ((PhaseToolkit.NPCselectedCategoryIndex - 1) % 7) + 1
-				local lastCategoryFrame = _G["PTK_CATEGORY_FRAME" .. reducedIndex]
-				if(lastCategoryFrame) then
-					lastCategoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				end
-				PhaseToolkit.NPCselectedCategory = nil
-				PhaseToolkit.NPCselectedCategoryIndex = nil
-
-				if(PhaseToolkit.IsCurrentlyFilteringNpcViaText) then
-					PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-				else
-					PhaseToolkit.UpdatePNJPagination(PhaseToolkit.creatureList)
-				end
-				PhaseToolkit.categoryPanelNPC.editingLabel:Show()
-			else
-				categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				PhaseToolkit.NPCselectedCategory = nil
-				PhaseToolkit.NPCselectedCategoryIndex = nil
-				if(PhaseToolkit.IsCurrentlyFilteringNpcViaText) then
-					PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-				else
-					PhaseToolkit.UpdatePNJPagination(PhaseToolkit.creatureList)
-				end
-				PhaseToolkit.categoryPanelNPC.editingLabel:Hide()
-				return
-			end
-		end
-		categoryFrame:SetBackdropBorderColor(0, 1, 1, 1)
-		PhaseToolkit.NPCselectedCategory = category
-		PhaseToolkit.NPCselectedCategoryIndex = index
-		if(PhaseToolkit.IsCurrentlyFilteringNpcViaText) then
-			PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-		else
-			PhaseToolkit.UpdatePNJPagination(PhaseToolkit.creatureList)
-		end
-		PhaseToolkit.categoryPanelNPC.editingLabel:Show()
-	end
-
-	local function getCategoryById(categoryId)
-		for _, category in ipairs(PhaseToolkit.NPCcategoryList) do
-			if category.id == categoryId then
-				return category
-			end
-		end
-		return nil
-	end
-
-	local function handleCategoryPoolChange()
-		if #PhaseToolkit.NPCcategoryToFilterPool == 0 then
-			-- No category selected, revert to casual listing
-			if PhaseToolkit.IsCurrentlyFilteringNpcViaText then
-				-- Filter by NPC name only
-				PhaseToolkit.filteredCreatureList = {}
-				for _, npc in ipairs(PhaseToolkit.creatureList) do
-					if string.find(npc.NomCreature:lower(), PhaseToolkit.CurrenttextToLookForNpc:lower()) then
-						table.insert(PhaseToolkit.filteredCreatureList, npc)
-					end
-				end
-				PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-			else
-				-- Revert to full list
-				PhaseToolkit.UpdatePNJPagination(PhaseToolkit.creatureList)
-			end
-			return
-		end
-
-		if PhaseToolkit.IsCurrentlyFilteringNpcViaText then
-			-- Merge filtering by NPC name and category pool
-			PhaseToolkit.filteredCreatureList = {}
-			for _, npc in ipairs(PhaseToolkit.creatureList) do
-				local isInCategoryPool = false
-				for _, categoryId in ipairs(PhaseToolkit.NPCcategoryToFilterPool) do
-					local category = getCategoryById(categoryId)
-					if category and isStringInArray(category.members, npc.IdCreature) > 0 then
-						isInCategoryPool = true
-						break
-					end
-				end
-				if isInCategoryPool and string.find(npc.NomCreature:lower(), PhaseToolkit.CurrenttextToLookForNpc:lower()) then
-					table.insert(PhaseToolkit.filteredCreatureList, npc)
-				end
-			end
-		else
-			-- Filter only by category pool
-			PhaseToolkit.filteredCreatureList = {}
-			for _, npc in ipairs(PhaseToolkit.creatureList) do
-				local isInCategoryPool = false
-				for _, categoryId in ipairs(PhaseToolkit.NPCcategoryToFilterPool) do
-					local category = getCategoryById(categoryId)
-					if category and isStringInArray(category.members, npc.IdCreature) > 0 then
-						isInCategoryPool = true
-						break
-					end
-				end
-				if isInCategoryPool then
-					table.insert(PhaseToolkit.filteredCreatureList, npc)
-				end
-			end
-		end
-		PhaseToolkit.UpdatePNJPagination(PhaseToolkit.filteredCreatureList)
-	end
-
-
-	local function handleLeftClickBehaviour(self,category,categoryFrame,index)
-		if PhaseToolkit.categoryPanelNPC.editingLabel:IsShown() then
-			PhaseToolkit.categoryPanelNPC.editingLabel:Hide()
-		end
-		if(PhaseToolkit.NPCselectedCategoryIndex) then
-			local lastCategoryFrame = _G["PTK_CATEGORY_FRAME"..PhaseToolkit.NPCselectedCategoryIndex]
-			if(lastCategoryFrame) then
-				lastCategoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-			end
-			PhaseToolkit.NPCselectedCategory = nil
-			PhaseToolkit.NPCselectedCategoryIndex = nil
-		end
-		-- if already in the pool we take it out
-		local indexInPool = isStringInArray(PhaseToolkit.NPCcategoryToFilterPool,category.id)
-		-- if in the pool we delete it
-		if(indexInPool>0) then
-			tremove(PhaseToolkit.NPCcategoryToFilterPool,indexInPool);
-			categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-			handleCategoryPoolChange()
-		else
-			local r,g,b,a = RGBAToNormalized(249,226,0,255)
-			categoryFrame:SetBackdropBorderColor(r,g,b,a)
-			tinsert(PhaseToolkit.NPCcategoryToFilterPool,category.id);
-			handleCategoryPoolChange()
-		end
-	end
-
-	function  PhaseToolkit.updateNPCCategoryList()
-		local scrollOffset = scrollFrame.ScrollBar:GetValue();
-		local categoryNameForResize={};
-		for i = 1, 7 do
-			local index = scrollOffset*7+i;
-			local categoryFrame = _G["PTK_CATEGORY_FRAME"..i];
-			if not categoryFrame then
-				categoryFrame = CreateFrame("Frame", "PTK_CATEGORY_FRAME"..i, content, "BackdropTemplate");
-				categoryFrame:SetBackdrop({
-					bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-					edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-					edgeSize = 16,
-					insets = { left = 5, right = 5, top = 5, bottom = 5 },
-				});
-				categoryFrame:SetSize(content:GetWidth(), categoryFrameHeight);
-				categoryFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -20-((i - 1)*40));
-
-				categoryFrame.categoryName = categoryFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal");
-				categoryFrame.categoryName:SetPoint("LEFT", categoryFrame, "LEFT", 10, 0);
-
-				categoryFrame.npcCountText = categoryFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
-				categoryFrame.npcCountText:SetPoint("RIGHT", categoryFrame, "RIGHT", -50, 0);
-
-				categoryFrame.deleteButton = CreateFrame("Button", nil, categoryFrame, "UIPanelButtonTemplate");
-				categoryFrame.deleteButton:SetSize(20, 20);
-				categoryFrame.deleteButton:SetPoint("RIGHT", categoryFrame, "RIGHT", -10, 0);
-				categoryFrame.deleteButton:SetText("X");
-			end
-
-			if index <= #PhaseToolkit.NPCcategoryList then
-				local category = PhaseToolkit.NPCcategoryList[index];
-				tinsert(categoryNameForResize,category.name);
-				categoryFrame.categoryName:SetText(category.name);
-				categoryFrame.npcCountText:SetText(#category.members .. " NPCs");
-				-- If the category is not in the filtering pool, set border color to default
-				if isStringInArray(PhaseToolkit.NPCcategoryToFilterPool, category.id) < 1 then
-					categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				else
-					local r,g,b,a = RGBAToNormalized(249,226,0,255)
-					categoryFrame:SetBackdropBorderColor(r,g,b,a)
-				end
-				if PhaseToolkit.NPCselectedCategory and PhaseToolkit.NPCselectedCategory.id == category.id then
-					categoryFrame:SetBackdropBorderColor(0, 1, 1, 1)
-				end
-
-				categoryFrame.deleteButton:SetScript("OnClick", function()
-					StaticPopup_Show("CONFIRM_DELETE_CATEGORY_NPC", nil, nil, { deleteIndex = index, funcOnYes = PhaseToolkit.updateNPCCategoryList })
-				end);
-
-				if(#category.members>200) then
-					PhaseToolkit.RegisterTooltip(categoryFrame, "This category is big (>200 Npcs), add and delete npc from it with care, it can cause crashes if done too fast.")
-
-				end
-
-
-				categoryFrame:SetScript("OnMouseDown", function(self, button)
-					if button == "RightButton"  and PhaseToolkit.UserHasPermission() then
-						handleRightClickBehaviour(self, category, categoryFrame, index)
-
-					else
-						handleLeftClickBehaviour(self, category, categoryFrame, index)
-					end
-				end);
-				categoryFrame:Show();
-			else
-				categoryFrame:Hide();
-			end
-		end
-		if(PhaseToolkit.NPCcategoryList and #PhaseToolkit.NPCcategoryList > 0) then
-			local size = (#categoryNameForResize > 0) and (PhaseToolkit.GetMaxStringLength(categoryNameForResize)>180+50) and PhaseToolkit.GetMaxStringLength(categoryNameForResize) or minWidth+20
-			PhaseToolkit.categoryPanelNPC:SetWidth(size+50+20);
-			for i = 1, 7 do
-				local categoryFrame = _G["PTK_CATEGORY_FRAME"..i]
-				if categoryFrame then
-					categoryFrame:SetWidth(size+50);
-				end
-			end
-		end
-
-		FauxScrollFrame_Update(scrollFrame, #PhaseToolkit.NPCcategoryList, 7, categoryFrameHeight)
-	end
-
-	scrollFrame:SetScript("OnVerticalScroll", function(self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, 40, PhaseToolkit.updateNPCCategoryList)
-	end)
-
-	PhaseToolkit.updateNPCCategoryList()
-
-	scrollFrame.ScrollBar:ClearAllPoints()
-	scrollFrame.ScrollBar:SetPoint("TOPRIGHT", PhaseToolkit.categoryPanelNPC, "TOPRIGHT", -10, -45)
-	scrollFrame.ScrollBar:SetPoint("BOTTOMRIGHT", PhaseToolkit.categoryPanelNPC, "BOTTOMRIGHT",-10, 25)
-
-	local createCategoryButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelNPC, "UIPanelButtonTemplate")
-	createCategoryButton:SetSize(20, 20)
-	createCategoryButton:SetPoint("TOPLEFT", PhaseToolkit.categoryPanelNPC, "TOPLEFT", 0, 0)
-	createCategoryButton.icon = createCategoryButton:CreateTexture(nil, "OVERLAY")
-	createCategoryButton.icon:SetAtlas("GreenCross")
-	createCategoryButton.icon:SetAllPoints()
-	local inputFrame=nil
-
-	createCategoryButton:SetScript("OnClick", function()
-		-- Create a small frame for entering the category name
-		if(not inputFrame) then
-			inputFrame = CreateFrame("Frame", "CategoryInputFrame", PhaseToolkit.categoryPanelNPC, "BackdropTemplate")
-			inputFrame:SetSize(200, 50)
-			inputFrame:SetPoint("BOTTOM", PhaseToolkit.categoryPanelNPC, "TOP", 0, 2.5)
-			inputFrame:SetBackdrop({
-				bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-				edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-				edgeSize = 16,
-				insets = { left = 5, right = 5, top = 5, bottom = 5 },
-			})
-
-			-- Create an editbox for entering the category name
-			inputFrame.editBox = CreateFrame("EditBox", nil, inputFrame, "InputBoxTemplate")
-			inputFrame.editBox:SetSize(180, 30)
-			inputFrame.editBox:SetPoint("CENTER", inputFrame, "CENTER", 0, 0)
-			inputFrame.editBox:SetAutoFocus(true)
-
-			-- Create a label for the editbox
-			local label = inputFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-			label:SetPoint("TOP", inputFrame.editBox, "TOP", 0, 20)
-			label:SetText("Enter Category Name:")
-
-			-- Handle the input when the user presses Enter
-			inputFrame.editBox:SetScript("OnEnterPressed", function(self)
-				local categoryName = self:GetText()
-				if categoryName and categoryName ~= "" then
-					PhaseToolkit.CreateNewNpcCategory(categoryName,PhaseToolkit.updateNPCCategoryList)
-
-				end
-				self:ClearFocus()
-				inputFrame:Hide()
-			end)
-
-			-- Close the frame when the user presses Escape
-			inputFrame.editBox:SetScript("OnEscapePressed", function(self)
-				self:ClearFocus()
-				inputFrame:Hide()
-			end)
-		else if (inputFrame:IsShown()) then
-			inputFrame:Hide()
-			inputFrame.editBox:SetText("") -- Clear the input box
-		else
-			inputFrame:Show()
-			inputFrame.editBox:SetText("") -- Clear the input box
-		end
-	end
-	end)
-
-	PhaseToolkit.RegisterTooltip(createCategoryButton, "Create Category")
-
-	local fetchCategoryButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelNPC, "UIPanelButtonTemplate")
-	fetchCategoryButton:SetSize(20, 20)
-	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 5, 0)
-	fetchCategoryButton.icon = fetchCategoryButton:CreateTexture(nil, "OVERLAY")
-	fetchCategoryButton.icon:SetAtlas("poi-door-arrow-down")
-	fetchCategoryButton.icon:SetPoint("CENTER", fetchCategoryButton,"CENTER", 0, 0)
-	fetchCategoryButton.icon:SetSize(16, 16)
-	fetchCategoryButton:SetScript("OnClick", function()
-		-- Fetch the category list from the server
-		PhaseToolkit.getNpcCategoryFromPhaseData(PhaseToolkit.updateNPCCategoryList)
-	end)
-	PhaseToolkit.RegisterTooltip(fetchCategoryButton, "Fetch Categories")
-
-	-- Create the button
-	local roundButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelNPC, "UIPanelButtonTemplate")
-	roundButton:SetSize(20, 20) -- Set the size of the button
-	roundButton:SetPoint("LEFT", fetchCategoryButton, "RIGHT", 5, 0) -- Position it in the center of the screen
-
-	-- Add the icon texture
-	roundButton.icon = roundButton:CreateTexture(nil, "ARTWORK")
-	roundButton.icon:SetAtlas("NPE_TurnIn") -- Use the desired atlas texture
-	roundButton.icon:SetAllPoints(roundButton) -- Make the texture fill the button
-
-	-- Create a circular mask
-	local mask = roundButton:CreateMaskTexture()
-	mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(roundButton) -- Match the button's size and position
-
-	-- Apply the mask to the icon
-	roundButton.icon:AddMaskTexture(mask)
-
-	roundButton:SetScript("OnEnter",PhaseToolkit.ShowCategoryCustomTooltip)
-	roundButton:SetScript("OnLeave", function(self)
-		GameTooltip:Hide()
-	end)
-
-	local editingLabel = PhaseToolkit.categoryPanelNPC:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	editingLabel:SetPoint("TOPRIGHT", PhaseToolkit.categoryPanelNPC, "TOPRIGHT", -30, -5)
-	editingLabel:SetText("EDITING")
-	editingLabel:SetTextColor(1, 0, 0) -- Bright red
-	editingLabel:Hide()
-
-	PhaseToolkit.categoryPanelNPC.editingLabel = editingLabel
-
-
-end
 -- -- -- -- -- -- -- -- -- -- -- --
 --#endregion
 -- -- -- -- -- -- -- -- -- -- -- --
@@ -13387,393 +12887,6 @@ function PhaseToolkit.saveTELECategoryDataToServer()
 			print("Something failed while sending data to server. Please retry later and report the bug if the problem persists.")
 		end
 	end)
-end
-
-function PhaseToolkit.resetTELEFrame()
-	-- Reset editing state when panel is closed
-	PhaseToolkit.TELEselectedCategory = nil
-	PhaseToolkit.TELEselectedCategoryIndex = nil
-	if PhaseToolkit.categoryPanelTELE and PhaseToolkit.categoryPanelTELE.editingLabel then
-		PhaseToolkit.categoryPanelTELE.editingLabel:Hide()
-	end
-	if(PhaseToolkit.IsCurrentlyFilteringTeleViaText) then
-		PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-	else
-		PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
-	end
-end
-
-function PhaseToolkit.openTeleCategoryPanel()
-	local baseWidth=200
-	local minWidth = 220
-	if PhaseToolkit.categoryPanelTELE and PhaseToolkit.categoryPanelTELE:IsShown() then
-		PhaseToolkit.categoryPanelTELE:Hide()
-		PhaseToolkit.categoryPanelTELE = nil
-		for i = 1, 7 do
-            local categoryFrame = _G["PTK_CATEGORY_FRAME"..i]
-            if categoryFrame then
-                categoryFrame:Hide()
-                _G["PTK_CATEGORY_FRAME"..i] = nil
-            end
-        end
-		PhaseToolkit.resetTELEFrame();
-		return
-	end
-	PhaseToolkit.categoryPanelTELE = CreateFrame("Frame", "CategoryPanel", PhaseToolkit.NPCCustomiserMainFrame, "BasicFrameTemplateWithInset")
-	PhaseToolkit.categoryPanelTELE:SetSize(minWidth, 320)
-	PhaseToolkit.categoryPanelTELE:SetPoint("TOPLEFT", PhaseToolkit.TELEFrame, "TOPRIGHT", 5, 0)
-	PhaseToolkit.categoryPanelTELE:EnableMouse(true)
-
-	PhaseToolkit.categoryPanelTELE:SetScript("OnHide",PhaseToolkit.resetTELEFrame)
-
-	local scrollFrame = CreateFrame("ScrollFrame", "CategoryScrollFrame", PhaseToolkit.categoryPanelTELE, "FauxScrollFrameTemplate")
-	scrollFrame:SetSize(PhaseToolkit.categoryPanelTELE:GetWidth() - 20, PhaseToolkit.categoryPanelTELE:GetHeight() - 50)
-	scrollFrame:SetPoint("TOPLEFT", PhaseToolkit.categoryPanelTELE, "TOPLEFT", 10, -40)
-	scrollFrame.ScrollBar:Hide()
-
-	scrollFrame.ScrollBar = CreateFrame("Slider", nil, scrollFrame, "UIPanelScrollBarTemplate")
-	scrollFrame.ScrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 20, -16)
-	scrollFrame.ScrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 4, 16)
-	scrollFrame.ScrollBar:SetMinMaxValues(0, math.floor(#PhaseToolkit.TELEcategoryList/7))
-	scrollFrame.ScrollBar:SetValueStep(1)
-	scrollFrame.ScrollBar.scrollStep = 1
-	scrollFrame.ScrollBar:SetValue(0)
-	scrollFrame.ScrollBar:SetWidth(16)
-	scrollFrame.ScrollBar:SetScript("OnValueChanged", function(self, value)
-		self:GetParent():SetVerticalScroll(value)
-	end)
-
-	local content = CreateFrame("Frame", nil, PhaseToolkit.categoryPanelTELE)
-	content:SetSize(180, 300) -- Adjust size as needed
-	content:SetPoint("TOPLEFT", 5, -5)
-	content:Show()
-
-	local categoryFrameHeight = 40
-	local categoryFrameSpacing = 5
-
-
-	local function handleRightClickBehaviour(self,category,categoryFrame,index)
-		if(PhaseToolkit.TELEselectedCategoryIndex) then
-			if(PhaseToolkit.TELEselectedCategory.id ~= category.id) then
-				local lastCategoryFrame = _G["PTK_CATEGORY_FRAME"..PhaseToolkit.TELEselectedCategoryIndex]
-				if(lastCategoryFrame) then
-					lastCategoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				end
-				PhaseToolkit.TELEselectedCategory = nil
-				PhaseToolkit.TELEselectedCategoryIndex = nil
-
-				if(PhaseToolkit.IsCurrentlyFilteringTeleViaText) then
-					PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-				else
-					PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
-				end
-				PhaseToolkit.categoryPanelTELE.editingLabel:Show()
-			else
-				categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				PhaseToolkit.TELEselectedCategory = nil
-				PhaseToolkit.TELEselectedCategoryIndex = nil
-				if(PhaseToolkit.IsCurrentlyFilteringTeleViaText) then
-					PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-				else
-					PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
-				end
-				PhaseToolkit.categoryPanelTELE.editingLabel:Hide()
-				return
-			end
-		end
-		categoryFrame:SetBackdropBorderColor(0, 1, 1, 1)
-		PhaseToolkit.TELEselectedCategory = category
-		PhaseToolkit.TELEselectedCategoryIndex = index
-		if(PhaseToolkit.IsCurrentlyFilteringTeleViaText) then
-			PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-		else
-			PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
-		end
-		PhaseToolkit.categoryPanelTELE.editingLabel:Show()
-	end
-
-	local function getCategoryById(categoryId)
-		for _, category in ipairs(PhaseToolkit.TELEcategoryList) do
-			if category.id == categoryId then
-				return category
-			end
-		end
-		return nil
-	end
-
-	local function handleCategoryPoolChange()
-		if #PhaseToolkit.TELEcategoryToFilterPool == 0 then
-			-- No category selected, revert to casual listing
-			if PhaseToolkit.IsCurrentlyFilteringTeleViaText then
-				-- Filter by NPC name only
-				PhaseToolkit.filteredTeleList = {}
-				for _, tele in ipairs(PhaseToolkit.teleList) do
-					if string.find(tele:lower(), PhaseToolkit.CurrenttextToLookForTele:lower()) then
-						table.insert(PhaseToolkit.filteredTeleList, tele)
-					end
-				end
-				PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-			else
-				-- Revert to full list
-				PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
-			end
-			return
-		end
-
-		if PhaseToolkit.IsCurrentlyFilteringTeleViaText then
-			-- Merge filtering by NPC name and category pool
-			PhaseToolkit.filteredTeleList = {}
-			for _, tele in ipairs(PhaseToolkit.teleList) do
-				local isInCategoryPool = false
-				for _, categoryId in ipairs(PhaseToolkit.TELEcategoryToFilterPool) do
-					local category = getCategoryById(categoryId)
-					if category and isStringInArray(category.members, tele) > 0 then
-						isInCategoryPool = true
-						break
-					end
-				end
-				if isInCategoryPool and string.find(tele:lower(), PhaseToolkit.CurrenttextToLookForTele:lower()) then
-					table.insert(PhaseToolkit.filteredTeleList, tele)
-				end
-			end
-		elseif #PhaseToolkit.TELEcategoryToFilterPool > 0 then
-			-- Filter only by category pool
-			PhaseToolkit.filteredTeleList = {}
-			for _, tele in ipairs(PhaseToolkit.teleList) do
-				for _, categoryId in ipairs(PhaseToolkit.TELEcategoryToFilterPool) do
-					local category = getCategoryById(categoryId)
-					if category and isStringInArray(category.members, tele) > 0 then
-						table.insert(PhaseToolkit.filteredTeleList, tele)
-						break
-					end
-				end
-			end
-		else
-			-- Filter only by category pool
-			PhaseToolkit.filteredTeleList = {}
-			for _, tele in ipairs(PhaseToolkit.teleList) do
-				local isInCategoryPool = false
-				for _, categoryId in ipairs(PhaseToolkit.TELEcategoryToFilterPool) do
-					local category = getCategoryById(categoryId)
-					if category and isStringInArray(category.members, tele) > 0 then
-						isInCategoryPool = true
-						break
-					end
-				end
-				if isInCategoryPool then
-					table.insert(PhaseToolkit.filteredTeleList, tele)
-				end
-			end
-		end
-		PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-	end
-
-
-	local function handleLeftClickBehaviour(self,category,categoryFrame,index)
-		if(PhaseToolkit.TELEselectedCategoryIndex) then
-			local lastCategoryFrame = _G["PTK_CATEGORY_FRAME"..PhaseToolkit.TELEselectedCategoryIndex]
-			if(lastCategoryFrame) then
-				lastCategoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-			end
-			PhaseToolkit.TELEselectedCategory = nil
-			PhaseToolkit.TELEselectedCategoryIndex = nil
-		end
-		-- if already in the pool we take it out
-		local indexInPool = isStringInArray(PhaseToolkit.TELEcategoryToFilterPool,category.id)
-		-- if in the pool we delete it
-		if(indexInPool>0) then
-			tremove(PhaseToolkit.TELEcategoryToFilterPool,indexInPool);
-			categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-			handleCategoryPoolChange()
-		else
-			local r,g,b,a = RGBAToNormalized(249,226,0,255)
-			categoryFrame:SetBackdropBorderColor(r,g,b,a)
-			tinsert(PhaseToolkit.TELEcategoryToFilterPool,category.id);
-			handleCategoryPoolChange()
-		end
-	end
-
-	function  PhaseToolkit.updateTELECategoryList()
-
-		local scrollOffset = scrollFrame.ScrollBar:GetValue();
-		local categoryNameForResize={};
-		for i = 1, 7 do
-			local index = scrollOffset*7+i;
-			local categoryFrame = _G["PTK_CATEGORY_FRAME"..i];
-			if not categoryFrame then
-				categoryFrame = CreateFrame("Frame", "PTK_CATEGORY_FRAME"..i, content, "BackdropTemplate");
-				categoryFrame:SetBackdrop({
-					bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-					edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-					edgeSize = 16,
-					insets = { left = 5, right = 5, top = 5, bottom = 5 },
-				});
-				categoryFrame:SetSize(content:GetWidth(), categoryFrameHeight);
-				categoryFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -20-((i - 1)*40));
-
-				categoryFrame.categoryName = categoryFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal");
-				categoryFrame.categoryName:SetPoint("LEFT", categoryFrame, "LEFT", 10, 0);
-
-				categoryFrame.npcCountText = categoryFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
-				categoryFrame.npcCountText:SetPoint("RIGHT", categoryFrame, "RIGHT", -50, 0);
-
-				categoryFrame.deleteButton = CreateFrame("Button", nil, categoryFrame, "UIPanelButtonTemplate");
-				categoryFrame.deleteButton:SetSize(20, 20);
-				categoryFrame.deleteButton:SetPoint("RIGHT", categoryFrame, "RIGHT", -10, 0);
-				categoryFrame.deleteButton:SetText("X");
-			end
-
-			if index <= #PhaseToolkit.TELEcategoryList then
-				local category = PhaseToolkit.TELEcategoryList[index];
-				tinsert(categoryNameForResize,category.name);
-				categoryFrame.categoryName:SetText(category.name);
-				categoryFrame.npcCountText:SetText(#category.members .. " Teles");
-				-- If the category is not in the filtering pool, set border color to default
-				if isStringInArray(PhaseToolkit.TELEcategoryToFilterPool, category.id) < 1 then
-					categoryFrame:SetBackdropBorderColor(1, 1, 1, 1)
-				else
-					local r,g,b,a = RGBAToNormalized(249,226,0,255)
-					categoryFrame:SetBackdropBorderColor(r,g,b,a)
-				end
-				if PhaseToolkit.TELEselectedCategory and PhaseToolkit.TELEselectedCategory.id == category.id then
-					categoryFrame:SetBackdropBorderColor(0, 1, 1, 1)
-				end
-				categoryFrame.deleteButton:SetScript("OnClick", function()
-					StaticPopup_Show("CONFIRM_DELETE_CATEGORY_TELE", nil, nil, { deleteIndex = index, funcOnYes = PhaseToolkit.updateTELECategoryList })
-				end);
-
-				if(#category.members>200) then
-					PhaseToolkit.RegisterTooltip(categoryFrame, "This category is big (>200 Tele), add and delete tele from it with care, it can cause crashes if done too fast.")
-				end
-
-				categoryFrame:SetScript("OnMouseDown", function(self, button)
-					if button == "RightButton" and PhaseToolkit.UserHasPermission() then
-						handleRightClickBehaviour(self, category, categoryFrame, index)
-					else
-						handleLeftClickBehaviour(self, category, categoryFrame, index)
-					end
-				end);
-				categoryFrame:Show();
-			else
-				categoryFrame:Hide();
-			end
-		end
-		if(PhaseToolkit.TELEcategoryList and #PhaseToolkit.TELEcategoryList > 0) then
-			local size = (#categoryNameForResize > 0) and ( PhaseToolkit.GetMaxStringLength(categoryNameForResize)>180+50) and  PhaseToolkit.GetMaxStringLength(categoryNameForResize) or minWidth+20
-			PhaseToolkit.categoryPanelTELE:SetWidth(size+50+20);
-			for i = 1, 7 do
-				local categoryFrame = _G["PTK_CATEGORY_FRAME"..i]
-				if categoryFrame then
-					categoryFrame:SetWidth(size+50);
-				end
-			end
-		end
-
-		FauxScrollFrame_Update(scrollFrame, #PhaseToolkit.TELEcategoryList, 7, categoryFrameHeight)
-	end
-
-	scrollFrame:SetScript("OnVerticalScroll", function(self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, 40, PhaseToolkit.updateTELECategoryList)
-	end)
-
-	PhaseToolkit.updateTELECategoryList()
-
-	scrollFrame.ScrollBar:ClearAllPoints()
-	scrollFrame.ScrollBar:SetPoint("TOPRIGHT", PhaseToolkit.categoryPanelTELE, "TOPRIGHT", -10, -45)
-	scrollFrame.ScrollBar:SetPoint("BOTTOMRIGHT", PhaseToolkit.categoryPanelTELE, "BOTTOMRIGHT",-10, 25)
-
-	local createCategoryButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelTELE, "UIPanelButtonTemplate")
-	createCategoryButton:SetSize(20, 20)
-	createCategoryButton:SetPoint("TOPLEFT", PhaseToolkit.categoryPanelTELE, "TOPLEFT", 0, 0)
-	createCategoryButton.icon = createCategoryButton:CreateTexture(nil, "OVERLAY")
-	createCategoryButton.icon:SetAtlas("GreenCross")
-	createCategoryButton.icon:SetAllPoints()
-	createCategoryButton:SetScript("OnClick", function()
-		-- Create a small frame for entering the category name
-		local inputFrame = CreateFrame("Frame", "CategoryInputFrame", PhaseToolkit.categoryPanelTELE, "BackdropTemplate")
-		inputFrame:SetSize(200, 50)
-		inputFrame:SetPoint("BOTTOM", PhaseToolkit.categoryPanelTELE, "TOP", 0, 2.5)
-		inputFrame:SetBackdrop({
-			bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-			edgeSize = 16,
-			insets = { left = 5, right = 5, top = 5, bottom = 5 },
-		})
-
-		-- Create an editbox for entering the category name
-		local editBox = CreateFrame("EditBox", nil, inputFrame, "InputBoxTemplate")
-		editBox:SetSize(180, 30)
-		editBox:SetPoint("CENTER", inputFrame, "CENTER", 0, 0)
-		editBox:SetAutoFocus(true)
-
-		-- Create a label for the editbox
-		local label = inputFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		label:SetPoint("TOP", editBox, "TOP", 0, 20)
-		label:SetText("Enter Category Name:")
-
-		-- Handle the input when the user presses Enter
-		editBox:SetScript("OnEnterPressed", function(self)
-			local categoryName = self:GetText()
-			if categoryName and categoryName ~= "" then
-				PhaseToolkit.CreateNewTELECategory(categoryName,PhaseToolkit.updateTELECategoryList)
-
-			end
-			self:ClearFocus()
-			inputFrame:Hide()
-		end)
-
-		-- Close the frame when the user presses Escape
-		editBox:SetScript("OnEscapePressed", function(self)
-			self:ClearFocus()
-			inputFrame:Hide()
-		end)
-	end)
-	PhaseToolkit.RegisterTooltip(createCategoryButton, "Create Category")
-
-	local fetchCategoryButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelTELE, "UIPanelButtonTemplate")
-	fetchCategoryButton:SetSize(20, 20)
-	fetchCategoryButton:SetPoint("LEFT", createCategoryButton, "RIGHT", 5, 0)
-	fetchCategoryButton.icon = fetchCategoryButton:CreateTexture(nil, "OVERLAY")
-	fetchCategoryButton.icon:SetAtlas("poi-door-arrow-down")
-	fetchCategoryButton.icon:SetPoint("CENTER", fetchCategoryButton,"CENTER", 0, 0)
-	fetchCategoryButton.icon:SetSize(16, 16)
-	fetchCategoryButton:SetScript("OnClick", function()
-		-- Fetch the category list from the server
-		PhaseToolkit.getTeleCategoryFromPhaseData(PhaseToolkit.updateTELECategoryList)
-	end)
-	PhaseToolkit.RegisterTooltip(fetchCategoryButton, "Fetch Categories")
-
-	-- Create the button
-	local roundButton = CreateFrame("Button", nil, PhaseToolkit.categoryPanelTELE, "UIPanelButtonTemplate")
-	roundButton:SetSize(20, 20) -- Set the size of the button
-	roundButton:SetPoint("LEFT", fetchCategoryButton, "RIGHT", 5, 0) -- Position it in the center of the screen
-
-	-- Add the icon texture
-	roundButton.icon = roundButton:CreateTexture(nil, "ARTWORK")
-	roundButton.icon:SetAtlas("NPE_TurnIn") -- Use the desired atlas texture
-	roundButton.icon:SetAllPoints(roundButton) -- Make the texture fill the button
-
-	-- Create a circular mask
-	local mask = roundButton:CreateMaskTexture()
-	mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(roundButton) -- Match the button's size and position
-
-	-- Apply the mask to the icon
-	roundButton.icon:AddMaskTexture(mask)
-
-	roundButton:SetScript("OnEnter",PhaseToolkit.ShowCategoryCustomTooltip)
-	roundButton:SetScript("OnLeave", function(self)
-		GameTooltip:Hide()
-	end)
-
-	local editingLabel = PhaseToolkit.categoryPanelTELE:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	editingLabel:SetPoint("TOPRIGHT", PhaseToolkit.categoryPanelTELE, "TOPRIGHT", -10, -10)
-	editingLabel:SetText("EDITING")
-	editingLabel:SetTextColor(1, 0, 0) -- Bright red
-	editingLabel:Hide()
-
-	PhaseToolkit.categoryPanelTELE.editingLabel = editingLabel
-
 end
 
 function PhaseToolkit.ShowCategoryCustomTooltip(frame)
@@ -13949,13 +13062,6 @@ StaticPopupDialogs["CONFIRM_DELETE_TELE"] = {
 			and PhaseToolkit.DeployingFrame.TeleListScrollFrame
 		then
 			PhaseToolkit.RefreshTeleListView(true)
-			return
-		end
-
-		if (PhaseToolkit.IsCurrentlyFilteringTeleViaText or PhaseToolkit.IsCurrentlyFilteringTeleViaCategory) then
-			PhaseToolkit.TeleUpdatePagination(PhaseToolkit.filteredTeleList)
-		else
-			PhaseToolkit.TeleUpdatePagination(PhaseToolkit.teleList)
 		end
 	end,
 	timeout = 0,

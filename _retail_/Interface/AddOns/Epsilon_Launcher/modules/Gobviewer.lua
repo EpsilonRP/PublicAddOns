@@ -22,17 +22,31 @@ local function init()
 
 		local addonVersion, addonAuthor, addonName = GetAddOnMetadata(depAddOnLoaded, "Version"), GetAddOnMetadata(depAddOnLoaded, "Author"), GetAddOnMetadata(depAddOnLoaded, "Title")
 
+		local hasOldViewer = SlashCmdList["EPSVOLD"] ~= nil
+		local onClick = function(self, button)
+			if button == "RightButton" then
+				if SlashCmdList["EPSVOLD"] then SlashCmdList["EPSVOLD"]("") end
+			else
+				SlashCmdList["EPSV"]("")
+			end
+		end
+
+		local tooltipLines = {
+			" ",
+			"|cffFFD700Left-Click|r to open the Epsilon Viewer!",
+		}
+		if hasOldViewer then
+			tinsert(tooltipLines, "|cffFFD700Right-Click|r to open the old Epsilon Viewer!")
+		end
+		tinsert(tooltipLines, tooltip.createDoubleLine(" ", addonName.." v"..addonVersion, nil, nil, nil, 0.8, 0.8, 0.8))
+		tinsert(tooltipLines, tooltip.createDoubleLine(" ", "by "..addonAuthor, nil, nil, nil, 0.8, 0.8, 0.8))
+
 		ns.Launcher.new(
 			"Epsilon Viewer",
-			SlashCmdList["EPSV"],
+			onClick,
 			icon,
-			{
-				" ",
-				"|cffFFD700Left-Click|r to open the Epsilon Viewer!",
-				tooltip.createDoubleLine(" ", addonName.." v"..addonVersion, nil, nil, nil, 0.8, 0.8, 0.8),
-				tooltip.createDoubleLine(" ", "by "..addonAuthor, nil, nil, nil, 0.8, 0.8, 0.8),
-			}
-		)--:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+			tooltipLines
+		):RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	end
 end
 

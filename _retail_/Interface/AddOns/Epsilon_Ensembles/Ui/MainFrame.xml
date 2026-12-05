@@ -1,0 +1,366 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+    <Frame
+        name="EpsilonEnsembles_MainFrame"
+        parent="UIParent"
+        inherits="ButtonFrameTemplate"
+        hidden="true"
+        movable="true"
+        enableMouse="true"
+        mixin="EpsilonEnsemblesMainFrameMixin"
+    >
+        <Anchors>
+            <Anchor point="CENTER" />
+        </Anchors>
+        <!-- Preview + list. The window grows to the right while the editor
+             is open, and is as tall as the editor (MainFrame.lua, window
+             layout). -->
+        <Size x="652" y="536" />
+        <Frames>
+            <!-- Dressing room (left) -->
+            <ModelScene
+                name="$parentDressingRoom"
+                parentKey="dressingRoom"
+                inherits="EpsilonEnsembles_DressingRoomCodeTemplate"
+                hidden="false"
+            >
+                <Anchors>
+                    <!-- 5px gap to the frame borders on all sides; the right
+                         panel's TOPLEFT anchor adds the gap on the right. -->
+                    <Anchor point="TOPLEFT" relativeTo="$parentInset" relativePoint="TOPLEFT" x="22" y="-22" />
+                    <Anchor point="BOTTOMLEFT" relativeTo="$parentInset" relativePoint="BOTTOMLEFT" x="22" y="22" />
+                </Anchors>
+            </ModelScene>
+
+            <!-- Dressing room border: sibling of the ModelScene, not a layer
+                 or child of it — the 3D actor renders above every ModelScene
+                 texture layer, so the model would clip over the border.
+                 Siblings created after the scene render above its 3D
+                 content. Mouse disabled: the scene's overlay must keep
+                 receiving all drag/wheel input. -->
+            <Frame
+                name="$parentDressingRoomBorder"
+                parentKey="dressingRoomBorder"
+                enableMouse="false"
+            >
+                <!-- Name-token anchor (not relativeKey parentKey chain):
+                     this client's XML resolver cannot follow parentKey
+                     chains (see searchBox note below); $parentDressingRoom
+                     name tokens provably work (GetItemButton). -->
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentDressingRoom" relativePoint="TOPLEFT" x="-17" y="17" />
+                    <Anchor point="BOTTOMRIGHT" relativeTo="$parentDressingRoom" relativePoint="BOTTOMRIGHT" x="17" y="-17" />
+                </Anchors>
+                <Layers>
+                    <!-- Ornate metal border, nine-sliced from the frame art in
+                         Ensembles_Metal_Border_Nineslice. The file is 256px and the art
+                         is a 142px tile at the file origin (13px padding + 5px glow on
+                         each side of the 9px band body, measured: band body at source
+                         13-21 from each tile edge). 32px of source = 0.125 UV and the
+                         slices are drawn 1:1 (32px), NOT scaled down, which keeps the
+                         flourishes undistorted.
+                         The right/bottom windows are 14px HIGHER than the 128px the
+                         quadrant would suggest (source 110-142 = 0.4297-0.5547): with
+                         96-128 the art's outer edge landed exactly on the frame edge,
+                         so the band's outer half, its glow and the corner gem tips (art
+                         reaches source 137) were cropped flush at the frame border
+                         while the left/top kept their 13px padding. 142 mirrors 13-21
+                         onto 120-128, giving the same gap on all four sides.
+                         Edge pieces sample the straight band runs (x/y 32-96) and
+                         stretch between the corners. -->
+                    <Layer level="ARTWORK">
+                        <Texture
+                            parentKey="BorderTopLeft"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" y="32" />
+                            <Anchors>
+                                <Anchor point="TOPLEFT" />
+                            </Anchors>
+                            <TexCoords left="0" right="0.125" top="0" bottom="0.125" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderTopRight"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" y="32" />
+                            <Anchors>
+                                <Anchor point="TOPRIGHT" />
+                            </Anchors>
+                            <TexCoords left="0.4297" right="0.5547" top="0" bottom="0.125" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderBottomLeft"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" y="32" />
+                            <Anchors>
+                                <Anchor point="BOTTOMLEFT" />
+                            </Anchors>
+                            <TexCoords left="0" right="0.125" top="0.4297" bottom="0.5547" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderBottomRight"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" y="32" />
+                            <Anchors>
+                                <Anchor point="BOTTOMRIGHT" />
+                            </Anchors>
+                            <TexCoords left="0.4297" right="0.5547" top="0.4297" bottom="0.5547" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderTop"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size y="32" />
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeKey="$parent.BorderTopLeft" relativePoint="TOPRIGHT" />
+                                <Anchor point="TOPRIGHT" relativeKey="$parent.BorderTopRight" relativePoint="TOPLEFT" />
+                            </Anchors>
+                            <TexCoords left="0.125" right="0.375" top="0" bottom="0.125" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderBottom"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size y="32" />
+                            <Anchors>
+                                <Anchor point="BOTTOMLEFT" relativeKey="$parent.BorderBottomLeft" relativePoint="BOTTOMRIGHT" />
+                                <Anchor point="BOTTOMRIGHT" relativeKey="$parent.BorderBottomRight" relativePoint="BOTTOMLEFT" />
+                            </Anchors>
+                            <TexCoords left="0.125" right="0.375" top="0.4297" bottom="0.5547" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderLeft"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" />
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeKey="$parent.BorderTopLeft" relativePoint="BOTTOMLEFT" />
+                                <Anchor point="BOTTOMLEFT" relativeKey="$parent.BorderBottomLeft" relativePoint="TOPLEFT" />
+                            </Anchors>
+                            <TexCoords left="0" right="0.125" top="0.125" bottom="0.375" />
+                        </Texture>
+                        <Texture
+                            parentKey="BorderRight"
+                            file="Interface\Addons\Epsilon_Ensembles\Assets\Ensembles_Metal_Border_Nineslice"
+                        >
+                            <Size x="32" />
+                            <Anchors>
+                                <Anchor point="TOPRIGHT" relativeKey="$parent.BorderTopRight" relativePoint="BOTTOMRIGHT" />
+                                <Anchor point="BOTTOMRIGHT" relativeKey="$parent.BorderBottomRight" relativePoint="TOPRIGHT" />
+                            </Anchors>
+                            <TexCoords left="0.4297" right="0.5547" top="0.125" bottom="0.375" />
+                        </Texture>
+                    </Layer>
+                </Layers>
+            </Frame>
+
+            <!-- Right panel: tabs + scroll lists + create button -->
+            <Frame
+                name="$parentRightPanel"
+                parentKey="rightPanel"
+            >
+                <Anchors>
+                    <!-- A fixed 290 wide, from 7px right of the dressing room
+                         (22 + 326 wide, from the inset's left) and 17px
+                         above its top: the window's right edge moves when
+                         the editor opens, so the panel must not follow it.
+                         At the window's 652 width the right edge is 3px
+                         past the inset's, as before. -->
+                    <Anchor point="TOPLEFT" relativeTo="$parentInset" relativePoint="TOPLEFT" x="355" y="-5" />
+                    <Anchor point="BOTTOMRIGHT" relativeTo="$parentInset" relativePoint="BOTTOMLEFT" x="645" y="0" />
+                </Anchors>
+                <Layers>
+                    <Layer level="OVERLAY">
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <!-- Tab buttons -->
+
+                    <!-- My Ensembles scroll list. Fills the panel: the top
+                         strip (Share / Get Item) sits inside it, and OnLoad
+                         pulls the scroll frame down below that strip. Width
+                         derives from the panel — the template's own 320 is
+                         wider than the panel and pushed the scrollbar past
+                         the frame border. -->
+                    <Frame name="$parentEnsemblesScroll" parentKey="ensemblesScroll" inherits="EpsiLib_ScrollListTemplate">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeKey="$parent.Inset" relativePoint="TOPLEFT" />
+                            <Anchor point="BOTTOMLEFT" relativeKey="$parent.Inset" relativePoint="BOTTOMLEFT" />
+                            <Anchor point="TOPRIGHT" />
+                            <Anchor point="BOTTOMRIGHT" />
+                        </Anchors>
+                    </Frame>
+
+                    <!-- Create button: left-click = create/resume, right-click
+                         = import (hinted by the OnEnter tooltip). -->
+                    <Button
+                        name="$parentCreateButton"
+                        parentKey="createButton"
+                        inherits="EpsilonEnsembles_ButtonTemplate"
+                        text="New Ensemble"
+                        mixin="EpsilonEnsemblesMainFrameMixin"
+                    >
+                        <!-- Sized to the entry column: the list's right-most
+                             30px hold the scrollbar, which the button (drawn
+                             over the list's bottom strip) must not cover. -->
+                        <Size x="232" y="28" />
+                        <Anchors>
+                            <Anchor point="BOTTOM" relativeKey="$parent.ensemblesScroll" relativePoint="BOTTOM" x="-6" y="5"/>
+                        </Anchors>
+                        <Scripts>
+                            <OnClick method="OnCreateNewClick" />
+                            <OnEnter method="OnCreateButtonEnter" />
+                            <OnLeave method="OnCreateButtonLeave" />
+                        </Scripts>
+                    </Button>
+
+                    <!-- Public ensembles list (tab 2): same geometry as the
+                         my-ensembles list; populated only by search. -->
+                    <Frame name="$parentPublicScroll" parentKey="publicScroll" inherits="EpsiLib_ScrollListTemplate" hidden="true">
+                        <Anchors>
+                            <Anchor point="TOPLEFT" relativeKey="$parent.Inset" relativePoint="TOPLEFT" />
+                            <Anchor point="BOTTOMLEFT" relativeKey="$parent.Inset" relativePoint="BOTTOMLEFT" />
+                            <Anchor point="TOPRIGHT" />
+                            <Anchor point="BOTTOMRIGHT" />
+                        </Anchors>
+                    </Frame>
+
+                    <!-- Search box (tab 2): the strip above the public list,
+                         the band Share / Get Item occupy on tab 1. Both
+                         points are set in OnLoad — the XML name-token
+                         resolver cannot follow deep parentKey chains. -->
+                    <EditBox name="$parentSearchBox" parentKey="searchBox" inherits="InputBoxTemplate" autoFocus="false" maxLetters="100" hidden="true" mixin="EpsilonEnsemblesMainFrameMixin">
+                        <Size y="24" />
+                        <Scripts>
+                            <OnEnterPressed method="OnSearchEnter" />
+                            <OnEscapePressed method="OnSearchEscape" />
+                        </Scripts>
+                    </EditBox>
+                </Frames>
+            </Frame>
+
+            <!-- Share button: right half of the strip above the ensembles list;
+                 the list's top edge starts at this button's bottom edge. Both
+                 anchors are set in OnLoad — they reference the list's entry
+                 column, which the XML name-token resolver cannot reach through
+                 parentKeys. -->
+            <Button
+                name="$parentShareButton"
+                parentKey="shareButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                mixin="EpsilonEnsemblesMainFrameMixin"
+                text="Share"
+                hidden="true"
+            >
+                <!-- Width is computed in OnLoad (half the entry column); the
+                     fallback here only covers the frame before the first
+                     resize. Right and bottom edges come from the anchors. -->
+                <Size x="140" y="24" />
+                <Scripts>
+                    <OnClick method="OnShareClick" />
+                </Scripts>
+            </Button>
+
+            <!-- Get Item: adds the selected ensemble's carrier item to the
+                 bags (.additem). Same visibility gate as Share: it needs a
+                 saved ensemble (carrier item exists). Anchors are set in
+                 OnLoad: left, top and bottom on the entry column, right edge
+                 is the computed width. -->
+            <Button
+                name="$parentGetItemButton"
+                parentKey="getItemButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                mixin="EpsilonEnsemblesMainFrameMixin"
+                text="Retrieve Item"
+                hidden="true"
+            >
+                <!-- Same width as Share, set in OnLoad. -->
+                <Size x="140" y="24" />
+                <Scripts>
+                    <OnClick method="OnGetItemClick" />
+                </Scripts>
+            </Button>
+
+            <Button
+                name="$parentEquipButton"
+                parentKey="equipButton"
+                inherits="EpsilonEnsembles_ButtonTemplate"
+                mixin="EpsilonEnsemblesMainFrameMixin"
+                text="Equip"
+                hidden="true"
+            >
+                <Size y="24" />
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeTo="$parentInset" relativePoint="TOPLEFT" y="-2" />
+                    <Anchor point="TOPRIGHT" relativeTo="$parentInset" relativePoint="TOP" y="-2" />
+                </Anchors>
+                <Scripts>
+                    <OnClick method="OnEquipClick" />
+                </Scripts>
+            </Button>
+
+            <!-- Tabs under the list (CreateWindow pattern: CharacterFrameTab
+                 art hanging below the frame's bottom edge), ending 20px
+                 short of the list-only window's right edge (652). Anchored
+                 from the left so they stay under the list when the window
+                 grows. Tab 2 is declared first: XML sibling anchors cannot
+                 forward-reference, and tab 1 anchors to it. -->
+            <Button name="$parentTab2" parentKey="tab2" id="2" inherits="CharacterFrameTabButtonTemplate" text="Public" mixin="EpsilonEnsemblesMainFrameMixin">
+                <Size x="115" y="32" />
+                <Anchors>
+                    <Anchor point="BOTTOMRIGHT" relativePoint="BOTTOMLEFT" x="632" y="-31" />
+                </Anchors>
+                <Scripts>
+                    <OnClick>self.OnTabClick(self:GetParent(),self:GetID())</OnClick>
+                </Scripts>
+            </Button>
+            <Button name="$parentTab1" parentKey="tab1" id="1" inherits="CharacterFrameTabButtonTemplate" text="My Ensembles" mixin="EpsilonEnsemblesMainFrameMixin">
+                <Size x="150" y="32" />
+                <Anchors>
+                    <Anchor point="RIGHT" relativeKey="$parent.tab2" relativePoint="LEFT" x="-2" y="0" />
+                </Anchors>
+                <Scripts>
+                    <OnClick>self.OnTabClick(self:GetParent(),self:GetID())</OnClick>
+                </Scripts>
+            </Button>
+
+            <!-- Share window. MainFrame.lua's window layout re-anchors it
+                 while the editor is open. -->
+            <Frame
+                inherits="EpsilonEnsemblesPublishFrameCodeTemplate"
+                hidden="true"
+                parentKey="publishWindow"
+            >
+                <Anchors>
+                    <Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent" x="8" />
+                </Anchors>
+            </Frame>
+
+            <!-- The ensemble editor, inside this window: MainFrame.lua's
+                 window layout widens the window and places the editor. -->
+            <Frame name="EpsilonEnsemblesCreateWindow" inherits="EpsilonEnsemblesCreateWindowTemplate" parentKey="CreateNewWindow" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPLEFT" x="640" y="0" />
+                </Anchors>
+            </Frame>
+        </Frames>
+        <Scripts>
+            <OnLoad method="OnLoad" />
+            <OnShow method="OnShow" />
+            <OnHide method="OnHide" />
+            <OnDragStart>
+                self:StartMoving()
+            </OnDragStart>
+            <OnDragStop>
+                self:StopMovingOrSizing()
+            </OnDragStop>
+        </Scripts>
+    </Frame>
+</Ui>
