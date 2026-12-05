@@ -3,6 +3,7 @@ local Bar={menus={},tools={},behaviors={},trays={},width=1418.46875,trayWidth=72
 E.BarUI=Bar
 -- Packed images are drawn from their sprite sheet (the Catalogue's Core/Sheets.lua); the rest from their own files.
 local function SheetTexture(texture, file, ...) local s = E.Sheets; if s then return s.Texture(texture, file, ...) end return texture:SetTexture(file, ...) end
+local function SheetCoord(texture, ...) local s = E.Sheets; if s then return s.TexCoord(texture, ...) end return texture:SetTexCoord(...) end
 local Chips,Skin,Menus,State=E.BarChips,E.DockSkin,E.BarMenus,E.DockState
 local function cfg(id) return E.DockConfig.Find(id) end
 local function get(id) local r=cfg(id);return r and r.get() end
@@ -182,7 +183,7 @@ local function filterPopup()
             else row.Label:SetTextColor(239/255,229/255,207/255) end
             E.LayoutsArt.Set(row.Check,checked and "checkbox-selected" or "checkbox-default");row.Check:SetAlpha(covered and .4 or 1)
             row.Twisty:ClearAllPoints();row.Twisty:SetPoint("LEFT",depth,0);row.Twisty:SetShown(collection and d.expandable or false)
-            row.Twisty.Icon:SetRotation(opened[tostring(d.id)] and -math.pi/2 or 0)
+            if opened[tostring(d.id)] then SheetCoord(row.Twisty.Icon,0,1,1,1,0,0,1,0) else SheetCoord(row.Twisty.Icon,0,1,0,1) end
             row.PatchEdge:SetShown(d.patch or false);row.PatchMark:SetShown(d.patch or false)
             row.PatchEdge:SetAlpha(checked and .45 or 1);row.PatchMark:SetAlpha(checked and .45 or 1);row:Show()
         end

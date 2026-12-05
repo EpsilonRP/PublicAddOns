@@ -410,11 +410,18 @@ function Nearby.CleanUp(row)
 end
 
 local WAITING="Waiting for the current edit to finish before selecting."
+-- The runtime says whether a row is still loaded only from its capture of the scene, and only
+-- while that capture is at most half a second old. A crowded place is captured every second or
+-- so, so a failed check may mean only that the capture is too old. A click checks again for up to
+-- LOADED_WAIT seconds before it says the object is gone; Shift and Ctrl selections wait the same
+-- way (TickSelection), instead of stopping with "The object is no longer loaded."
+local LOADED_WAIT=3
 function Nearby.Select(row)
     if Nearby.CleanUpTarget() then return Nearby.CleanUp(row) end
     -- A map doodad is never selected.
     if not CurrentRow(row) or row.doodad or Nearby.selectionJob then return false end
     local ran=false
+    local patience
     local function select()
         ran=true
         if Nearby.waiting==select then Nearby.waiting=nil end
@@ -425,6 +432,8 @@ function Nearby.Select(row)
         end
         local valid,reason=ValidateRow(row)
         if not valid then
+            patience=patience or (GetTime and GetTime()+LOADED_WAIT)
+            if patience and CurrentRow(row) and GetTime()<patience then return "pending" end
             if Current(row.serial,row.context) then Status(reason or "This object is no longer loaded. Refresh Nearby.") end
             return
         end
@@ -655,7 +664,7 @@ function Nearby.TickSelection(elapsed)
     if not Current(job.serial,job.context) or not EditMode.Session or EditMode.Session.world ~= job.world then return selectionStop() end
     if Nearby.CleanUpTarget() then selectionStop();return ResultStatus() end
     job.elapsed = job.elapsed + (elapsed or 0)
-    if job.elapsed > 5 then return selectionStop("Selection is still settling. Click again when it is ready.") end
+    if job.elapsed > 5 then return selectionStop(job.unchecked or "Selection is still settling. Click again when it is ready.") end
     local revision = tonumber(EPSILON_EDIT_MODE_MULTIREVISION) or 0
     local selected, complete = roster()
     if job.awaiting then
@@ -676,10 +685,12 @@ function Nearby.TickSelection(elapsed)
             end
             guids, expected = {}, {}
             if step.op ~= "set" then for k in pairs(selected) do expected[k]=true end end
+            local loaded, failure = false, nil
             for _, row in ipairs(step.rows) do
                 if not CurrentRow(row) or not Nearby.MultiAvailable(row) then return selectionStop("Refresh Nearby to select these objects.") end
                 local valid,reason=ValidateRow(row)
-                if not valid then return selectionStop(reason or "An object is no longer loaded. Refresh Nearby.") end
+                if valid then loaded = true
+                elseif not failure then failure = reason or "An object is no longer loaded. Refresh Nearby." end
                 local key = guidKey(row.guid)
                 local present = selected[key] == true
                 if step.op == "set" or (step.op == "add" and not present) or (step.op == "remove" and present) then
@@ -687,6 +698,12 @@ function Nearby.TickSelection(elapsed)
                 end
                 expected[key] = step.op ~= "remove" or nil
             end
+            -- One capture answers every row of the step (see LOADED_WAIT): a row that fails while
+            -- another passes is gone. When none passes, that capture may only be too old: check
+            -- again on the next frames, within the job's 5 s limit, which then names the failure.
+            if failure and loaded then return selectionStop(failure) end
+            job.unchecked = failure
+            if failure then return end
             if #guids > 0 and not (step.op == "set" and sameRoster(selected,expected)) then break end
             job.next = job.next+1
         end
@@ -722,12 +739,17 @@ local function beginSelection(items)
     local selected,complete = roster()
     if not complete then Status("Wait for the current selection to finish loading."); return false end
     local expected={};for key in pairs(selected) do expected[key]=true end
+    local loaded,failure=false,nil
     for _,item in ipairs(items) do
         local valid,reason=ValidateRow(item.row)
-        if not valid then Status(reason or "An object is no longer loaded. No selection was changed.");return false end
+        if valid then loaded=true
+        elseif not failure then failure=reason or "An object is no longer loaded. No selection was changed." end
         if item.op=="set" then expected={} end
         expected[guidKey(item.row.guid)]=item.op~="remove" or nil
     end
+    -- A row that fails while another passes is gone, and nothing changes. When none passes, the
+    -- capture may only be too old to answer (LOADED_WAIT): the job checks again until it can.
+    if failure and loaded then Status(failure);return false end
     local count=0;for _ in pairs(expected) do count=count+1 end
     if count>selectionLimit() and ((items[1] and items[1].op=="set") or count>(tonumber(EPSILON_EDIT_MODE_MULTICOUNT) or 0)) then Status(("Temporary selection holds at most %d objects. No selection was changed."):format(selectionLimit()));return false end
     local session = EditMode.Session
@@ -1362,7 +1384,7 @@ local function CreateWell(f)
     end
     local uv = {0, 12/128, 1-12/128, 1}
     for row = 1,3 do for col = 1,3 do
-        for _, t in ipairs(slices[(row-1)*3+col]) do t:SetTexCoord(uv[col], uv[col+1], uv[row], uv[row+1]) end
+        for _, t in ipairs(slices[(row-1)*3+col]) do SheetCoord(t, uv[col], uv[col+1], uv[row], uv[row+1]) end
     end end
     -- Corners are 8 units square; edges and the middle stretch between them.
     for _, i in ipairs({1, 3, 7, 9}) do for _, t in ipairs(slices[i]) do t:SetSize(8, 8) end end

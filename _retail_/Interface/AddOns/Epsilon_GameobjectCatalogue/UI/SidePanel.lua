@@ -14,6 +14,7 @@ local menuItems, menuSwatches, dialogs, shownFocus = {}, {}, {}, nil
 local M = Catalogue.MEDIA .. "catalogue/"
 -- Packed images are drawn from their sprite sheet (Core/Sheets.lua); the rest from their own files.
 local function SheetTexture(texture, file, ...) local s = Catalogue.Sheets; if s then return s.Texture(texture, file, ...) end return texture:SetTexture(file, ...) end
+local function SheetCoord(texture, ...) local s = Catalogue.Sheets; if s then return s.TexCoord(texture, ...) end return texture:SetTexCoord(...) end
 local Style = Catalogue.Cat.Style
 -- Window geometry: an 11-unit pad, the 32-unit header strip and 9 units beneath it, 22-unit
 -- bars 9 units apart, the grid 17 units past the sidebar, and the Recent row 75 units up.
@@ -707,7 +708,7 @@ local function paint(row, spec, strip)
     paintEye(row)
     row.Twisty:SetShown(not strip and not heading and (spec.children or 0) > 0)
     row.Twisty:ClearAllPoints(); row.Twisty:SetPoint("LEFT", 2 + (spec.depth or 0) * 12, 0)
-    row.Twisty.Icon:SetRotation(spec.expanded and -math.pi / 2 or 0)
+    if spec.expanded then SheetCoord(row.Twisty.Icon, 0, 1, 1, 1, 0, 0, 1, 0) else SheetCoord(row.Twisty.Icon, 0, 1, 0, 1) end
 end
 local function makeRow(parent)
     local row = CreateFrame("Button", nil, parent)

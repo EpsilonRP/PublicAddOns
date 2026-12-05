@@ -391,20 +391,31 @@ function Inspector.Distance(member)
     end
 end
 local wmoTypes={ [14]=true,[15]=true,[33]=true,[38]=true,[43]=true,[54]=true }
--- The second value says whether the catalogue classified the record's model, an answer that
--- stays the same for the record.
-local function isWmo(record)
-    if not record then return false,true end
+-- "wmo" or "m2" when the catalogue names the file's family, else nil. A row with neither family
+-- (a custom file the listfile does not name, whose family is not proven yet) is no answer:
+-- Data.IsWMO is false for it, which does not make it an M2. ask has the DLL read such a file's
+-- family (Data.RequestAssetFamily, deduplicated), so a later call can answer.
+local function catalogueFamily(fileID,ask)
     local catalogue=_G.EpsilonGameobjectCatalogue
     local data=catalogue and catalogue.Cat and catalogue.Cat.Data
-    if data and record.fileID and type(data.GetIndexByFileID)=="function" and type(data.IsWMO)=="function" then
-        local ok,index=pcall(data.GetStoredIndexByFileID or data.GetIndexByFileID,record.fileID)
-        index=ok and tonumber(index)
-        if index and index>0 then
-            local classified,wmo=pcall(data.IsWMO,index)
-            if classified then return wmo==true,true end
-        end
-    end
+    if not (data and fileID and type(data.GetIndexByFileID)=="function") then return nil end
+    local ok,index=pcall(data.GetStoredIndexByFileID or data.GetIndexByFileID,fileID)
+    index=ok and tonumber(index)
+    if not index or index<=0 then return nil end
+    local wmo,m2=false,false
+    if type(data.IsWMO)=="function" then local okWmo,value=pcall(data.IsWMO,index);wmo=okWmo and value==true end
+    if type(data.IsM2)=="function" then local okM2,value=pcall(data.IsM2,index);m2=okM2 and value==true end
+    if wmo~=m2 then return wmo and "wmo" or "m2" end
+    if ask and not wmo and type(data.RequestAssetFamily)=="function" then pcall(data.RequestAssetFamily,index) end
+end
+Inspector.CatalogueFamily=catalogueFamily
+-- The second value says whether the catalogue classified the record's model, an answer that
+-- stays the same for the record. Without one the object's type decides, so a WMO the catalogue
+-- has not classified is never taken for an M2.
+local function isWmo(record)
+    if not record then return false,true end
+    local family=catalogueFamily(record.fileID)
+    if family then return family=="wmo",true end
     return wmoTypes[tonumber(record.objType or (record.raw and record.raw[20]))]==true,false
 end
 Inspector.IsWmo=isWmo

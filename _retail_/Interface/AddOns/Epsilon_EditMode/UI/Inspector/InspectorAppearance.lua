@@ -140,12 +140,21 @@ local function pumpProbe()
         end
     end
 end
+-- The probe's PlayerModel reads every file as an M2, and the client crashes reading a WMO root
+-- that way. Only a file the catalogue names an M2 is probed. An unclassified one is not; the
+-- DLL is asked to read its family, so a later refresh can offer its animations.
+function P.PositiveM2(fileID)
+    local inspector=E.DockInspector
+    if not (inspector and type(inspector.CatalogueFamily)=="function") then return false end
+    local ok,family=pcall(inspector.CatalogueFamily,fileID,true)
+    return ok and family=="m2"
+end
 function P.Animations(fileID)
     fileID=tonumber(fileID)
     if not fileID or fileID<=0 or fileID%1~=0 then return end
     local known=P.animationCache[fileID]
     if known~=nil then return known or nil end
-    if P.probe or P.animationAPIUnavailable then return end
+    if P.probe or P.animationAPIUnavailable or not P.PositiveM2(fileID) then return end
     if not P.model then
         local ok,model=pcall(CreateFrame,"PlayerModel",nil,UIParent)
         if not ok or not model then P.animationAPIUnavailable=true;return end
