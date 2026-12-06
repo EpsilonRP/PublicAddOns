@@ -1,0 +1,141 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+    <Frame name="EpsilonViewerEntryFrameTemplate" enableMouse="true" virtual="true">
+        <Layers>
+                <Layer level="BACKGROUND">
+                    <Texture setAllPoints="true">
+                        <Color r="0" g="0" b="0"/>
+                    </Texture>
+                </Layer>
+                <Layer level="OVERLAY" textureSubLevel="-1">
+                <Texture parentKey="FrameTopLeft" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="-4" y="4"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="FrameTopRight" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="TOPRIGHT" x="4" y="4"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="FrameBottomLeft" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="BOTTOMLEFT" x="-4" y="-4"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="FrameBottomRight" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="BOTTOMRIGHT" x="4" y="-4"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="FrameTopEdge" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.FrameTopLeft" relativePoint="TOPRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.FrameTopRight" relativePoint="BOTTOMLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="FrameBottomEdge" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.FrameBottomLeft" relativePoint="TOPRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.FrameBottomRight" relativePoint="BOTTOMLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="FrameLeftEdge" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.FrameTopLeft" relativePoint="BOTTOMLEFT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.FrameBottomLeft" relativePoint="TOPRIGHT"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.285156" bottom="0.714844"/>
+                </Texture>
+                <Texture parentKey="FrameRightEdge" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.FrameTopRight" relativePoint="BOTTOMLEFT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.FrameBottomRight" relativePoint="TOPRIGHT"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.285156" bottom="0.714844"/>
+                </Texture>
+                <Texture parentKey="FrameCenter" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrame">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.FrameTopLeft" relativePoint="BOTTOMRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.FrameBottomRight" relativePoint="TOPLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.285156" bottom="0.714844"/>
+                </Texture>
+            </Layer>
+                <Layer level="OVERLAY" textureSubLevel="1">
+                <Texture parentKey="HighlightTopLeft" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="-4" y="4"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="HighlightTopRight" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="TOPRIGHT" x="4" y="4"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="HighlightBottomLeft" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="BOTTOMLEFT" x="-4" y="-4"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="HighlightBottomRight" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Size x="26" y="26"/>
+                    <Anchors>
+                        <Anchor point="BOTTOMRIGHT" x="4" y="-4"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="HighlightTopEdge" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.HighlightTopLeft" relativePoint="TOPRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.HighlightTopRight" relativePoint="BOTTOMLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.082031" bottom="0.285156"/>
+                </Texture>
+                <Texture parentKey="HighlightBottomEdge" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.HighlightBottomLeft" relativePoint="TOPRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.HighlightBottomRight" relativePoint="BOTTOMLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.714844" bottom="0.917969"/>
+                </Texture>
+                <Texture parentKey="HighlightLeftEdge" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.HighlightTopLeft" relativePoint="BOTTOMLEFT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.HighlightBottomLeft" relativePoint="TOPRIGHT"/>
+                    </Anchors>
+                    <TexCoords left="0.082031" right="0.285156" top="0.285156" bottom="0.714844"/>
+                </Texture>
+                <Texture parentKey="HighlightRightEdge" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.HighlightTopRight" relativePoint="BOTTOMLEFT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.HighlightBottomRight" relativePoint="TOPRIGHT"/>
+                    </Anchors>
+                    <TexCoords left="0.714844" right="0.917969" top="0.285156" bottom="0.714844"/>
+                </Texture>
+                <Texture parentKey="HighlightCenter" parentArray="HighlightTextures" hidden="true" file="Interface\AddOns\EpsilonLib\Resources\ViewerModelFrameHighlight">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.HighlightTopLeft" relativePoint="BOTTOMRIGHT"/>
+                        <Anchor point="BOTTOMRIGHT" relativeKey="$parent.HighlightBottomRight" relativePoint="TOPLEFT"/>
+                    </Anchors>
+                    <TexCoords left="0.285156" right="0.714844" top="0.285156" bottom="0.714844"/>
+                </Texture>
+            </Layer>
+            </Layers>
+    </Frame>
+</Ui>

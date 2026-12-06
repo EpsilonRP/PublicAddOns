@@ -1,0 +1,70 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+
+    <!-- Ensemble Editor table and Name text: Friz Quadrata in place of the
+         Morpheus QuestFontHighlightHuge. -->
+    <Font name="EpsilonEnsemblesTableFont" font="Fonts\FRIZQT__.TTF" height="16" virtual="true">
+        <Shadow>
+            <Offset x="1" y="-1"/>
+            <Color r="0" g="0" b="0"/>
+        </Shadow>
+        <Color r="1" g="1" b="1"/>
+    </Font>
+	<!--
+		Ensembles buttons: EpsiLib_ButtonTemplate behaviour with the Epsilon
+		Viewer's ViewerButton1 art (same crop, pushed and disabled looks).
+	-->
+	<Button name="EpsilonEnsembles_ButtonTemplate" virtual="true" inherits="EpsiLib_ButtonTemplate">
+		<NormalTexture parentKey="normalTexture" file="Interface\AddOns\EpsilonLib\Resources\ViewerButton1">
+			<TexCoords left="0.01953125" right="0.98046875" top="0.0078125" bottom="0.9921875" />
+		</NormalTexture>
+		<PushedTexture parentKey="pushedTexture" file="Interface\AddOns\EpsilonLib\Resources\ViewerButton1">
+			<TexCoords left="0.01953125" right="0.98046875" top="0.0078125" bottom="0.9921875" />
+			<Color r="0.75" g="0.75" b="0.75" a="1" />
+		</PushedTexture>
+		<DisabledTexture parentKey="disabledTexture" file="Interface\AddOns\EpsilonLib\Resources\ViewerButton1" desaturated="true">
+			<TexCoords left="0.01953125" right="0.98046875" top="0.0078125" bottom="0.9921875" />
+			<Color r="0.6" g="0.6" b="0.6" a="1" />
+		</DisabledTexture>
+		<HighlightTexture parentKey="highlightTexture" file="Interface\AddOns\EpsilonLib\Resources\ViewerButton1highlight" alphaMode="BLEND">
+			<TexCoords left="0.01953125" right="0.98046875" top="0.0078125" bottom="0.9921875" />
+		</HighlightTexture>
+	</Button>
+
+	<!--
+		Ensemble list entry — handles OnClick selection.
+	-->
+	<Button name="EpsilonEnsemblesEnsembleEntryTemplate" virtual="true" inherits="EpsiLib_IconListEntryTemplate" mixin="EpsilonEnsemblesEnsembleEntryMixin">
+		<Layers>
+			<Layer level="BACKGROUND" textureSubLevel="-8">
+				<Texture parentKey="panelBg" file="Interface\AddOns\EpsilonLib\Resources\ViewerPanelBG">
+					<Anchors>
+						<Anchor point="TOPLEFT" />
+						<Anchor point="BOTTOMRIGHT" />
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK" textureSubLevel="7">
+				<Texture parentKey="iconFrame" file="Interface\AddOns\EpsilonLib\Resources\ViewerIconFrame">
+					<Size x="72" y="72" />
+				</Texture>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="panelHighlight" file="Interface\AddOns\EpsilonLib\Resources\ViewerPanelBGHighlight" alphaMode="BLEND">
+					<Anchors>
+						<Anchor point="TOPLEFT" />
+						<Anchor point="BOTTOMRIGHT" />
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+		</Scripts>
+	</Button>
+</Ui>

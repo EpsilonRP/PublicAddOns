@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="VISAGE_TOGGLE" header="VISAGE" category="ADDONS">
+        Visage_Toggle()
+    </Binding>
+</Bindings>

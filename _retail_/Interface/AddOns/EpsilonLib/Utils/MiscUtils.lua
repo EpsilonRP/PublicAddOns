@@ -487,14 +487,14 @@ function UnitSubName(unit)
 end
 
 -- Frame Dragbar Builder
-function _misc.AddDragBarToFrame(frame)
-	local dragBar = CreateFrame("Frame", nil, frame)
+function _misc.AddDragBarToFrame(frame, indent)
+	local dragBar = frame.DragBar or CreateFrame("Frame", nil, frame) -- reuse existing DragBar if it's there
 	dragBar:SetPoint("TOPLEFT")
 	dragBar:SetSize(20, 20)
 	if frame.CloseButton then
-		dragBar:SetPoint("RIGHT", frame.CloseButton, "LEFT", -20, 0)
+		dragBar:SetPoint("RIGHT", frame.CloseButton, "LEFT", 0 - (indent or 0), 0)
 	else
-		dragBar:SetPoint("TOPRIGHT", 0, 0)
+		dragBar:SetPoint("TOPRIGHT", 0 - (indent or 0), 0)
 	end
 	dragBar:RegisterForDrag("LeftButton");
 	dragBar:EnableMouse(true)
@@ -505,4 +505,70 @@ function _misc.AddDragBarToFrame(frame)
 	dragBar:HookScript("OnMouseUp", function(self)
 		frame:StopMovingOrSizing()
 	end)
+
+	frame.DragBar = dragBar
+	return dragBar
+end
+
+-- Camera Angle Util
+
+if C_Epsilon.GetCameraRotation then
+	local frame = CreateFrame("FRAME")
+	local isLooking = false
+	local isTurning = false
+
+	local rawGetCameraRotation = C_Epsilon.GetCameraRotation
+
+	-- Register both independent pairs of camera state events
+	frame:RegisterEvent("PLAYER_STARTED_LOOKING")
+	frame:RegisterEvent("PLAYER_STOPPED_LOOKING")
+	frame:RegisterEvent("PLAYER_STARTED_TURNING")
+	frame:RegisterEvent("PLAYER_STOPPED_TURNING")
+
+	frame:SetScript("OnEvent", function(self, event)
+		if event == "PLAYER_STARTED_LOOKING" then
+			isLooking = true
+		elseif event == "PLAYER_STOPPED_LOOKING" then
+			isLooking = false
+		elseif event == "PLAYER_STARTED_TURNING" then
+			isTurning = true
+		elseif event == "PLAYER_STOPPED_TURNING" then
+			isTurning = false
+		end
+	end)
+
+	-- Unified function to get absolute camera values // Must always call with absolute = true to ensure you get absolute values at all times.
+	C_Epsilon.GetCameraRotation = function(absolute)
+		if not absolute then return rawGetCameraRotation() end
+
+		local rawYaw, pitch, roll = rawGetCameraRotation()
+		if not rawYaw then return 0, 0, 0 end
+
+		local absoluteYaw = rawYaw
+
+		-- Hierarchy Rule: If turning mode is active,
+		-- the engine forces rawYaw to be equal to GetPlayerFacing(). No offset math needed.
+		if isTurning then
+			absoluteYaw = rawYaw
+
+			-- If we are purely in left-click orbit mode, the engine treats rawYaw as absolute.
+		elseif isLooking then
+			absoluteYaw = rawYaw
+
+			-- If we are in standard free-running mode with no mouse buttons pressed,
+			-- rawYaw is a relative offset that must be combined with the player's true heading.
+		else
+			local playerFacing = GetPlayerFacing() or 0
+			absoluteYaw = playerFacing + rawYaw
+		end
+
+		-- Standardize the heading strictly within a 0 to 2π radian circle
+		local PI2 = math.pi * 2
+		absoluteYaw = absoluteYaw % PI2
+		if absoluteYaw < 0 then
+			absoluteYaw = absoluteYaw + PI2
+		end
+
+		return absoluteYaw, pitch, roll
+	end
 end

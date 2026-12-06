@@ -1,0 +1,61 @@
+## Interface: 90207
+## Title: Epsilon Gameobject Catalogue
+## Notes: Browse, organize and spawn Epsilon gameobjects independently or with Edit Mode.
+## Author: Epsilon Development Team
+## Version: 1.0.0
+## SavedVariables: EpsilonGameobjectCatalogueDB
+## OptionalDeps: EpsilonLib, Epsilon_Launcher
+
+Core/BuildProfile.lua
+Core/Core.lua
+Core/Sheets.lua
+Data/SheetIndex.lua
+Core/GraphicsApi.lua
+UI/Fonts.xml
+UI/Style.lua
+Core/AssetStream.lua
+Data/ListfileIndex.lua
+Catalogue/Listfile.lua
+Data/BrokenFileIDs.lua
+Catalogue/PatchData.lua
+Catalogue/Taxonomy.lua
+Data/BakedAssignments.lua
+Catalogue/Assignments.lua
+Catalogue/Collections.lua
+Catalogue/FolderPolicy.lua
+Catalogue/Classifier.lua
+Catalogue/CacheIdentity.lua
+Core/Work.lua
+Catalogue/AssetFamily.lua
+Catalogue/Data.lua
+Data/ExpansionIndex.lua
+Catalogue/Expansions.lua
+Data/SkinIndex.lua
+Catalogue/Skins.lua
+Data/ProjectorIndex.lua
+Data/InteractableIndex.lua
+Catalogue/Interactables.lua
+Catalogue/QueryResults.lua
+Catalogue/Searcher.lua
+Catalogue/SideCounts.lua
+Data/AnimationIndex.lua
+Catalogue/Animations.lua
+Catalogue/Spawn.lua
+Catalogue/ViewerSync.lua
+UI/WmoScene.lua
+UI/FrozenTiles.lua
+UI/CompactPreviews.lua
+UI/Cell.lua
+UI/CollectionDrag.lua
+UI/Grid.lua
+UI/Categories.lua
+UI/CollectionBar.lua
+UI/Filters.lua
+UI/Folders.lua
+UI/Tree.lua
+UI/Panel.lua
+UI/Workspace.lua
+UI/SidePanel.lua
+UI/Walkthrough.lua
+Core/Wiring.lua
+UI/Tray.lua

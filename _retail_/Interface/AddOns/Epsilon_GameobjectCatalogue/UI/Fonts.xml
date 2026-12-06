@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Ui xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.blizzard.com/wow/ui/" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd">
+
+	<!-- Friz and the inspector face have no Cyrillic. Each family keeps its face for Latin and gives
+	     the other alphabets the client's own fonts. This client has no CreateFontFamily, so each
+	     size is its own family; Style.SetFont keeps plain SetFont for any other size. -->
+	<FontFamily name="EpsilonUIFontFriz80" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="8"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="8"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="8"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="8"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="8"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz90" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="9"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="9"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="9"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="9"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="9"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz95" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="9.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="9.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="9.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="9.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="9.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz100" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="10"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="10"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="10"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="10"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="10"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz105" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="10.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="10.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="10.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="10.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="10.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz110" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="11"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="11"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="11"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="11"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="11"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz115" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="11.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="11.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="11.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="11.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="11.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz120" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="12"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="12"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="12"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="12"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="12"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz125" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="12.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="12.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="12.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="12.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="12.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz130" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="13"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="13"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="13"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="13"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="13"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz135" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="13.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="13.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="13.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="13.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="13.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz140" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="14"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="14"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="14"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="14"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="14"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz150" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="15"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="15"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="15"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="15"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="15"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz160" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="16"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="16"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="16"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="16"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="16"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz180" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="18"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="18"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="18"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="18"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="18"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz200" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="20"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="20"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="20"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="20"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="20"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz220" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="22"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="22"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="22"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="22"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="22"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontFriz240" virtual="true">
+		<Member alphabet="roman"><Font font="Fonts\FRIZQT__.TTF" height="24"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="24"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="24"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="24"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="24"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector80" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="8"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="8"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="8"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="8"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="8"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector90" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="9"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="9"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="9"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="9"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="9"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector95" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="9.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="9.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="9.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="9.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="9.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector100" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="10"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="10"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="10"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="10"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="10"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector105" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="10.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="10.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="10.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="10.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="10.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector110" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="11"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="11"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="11"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="11"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="11"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector115" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="11.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="11.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="11.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="11.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="11.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector120" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="12"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="12"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="12"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="12"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="12"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector125" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="12.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="12.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="12.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="12.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="12.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector130" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="13"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="13"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="13"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="13"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="13"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector135" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="13.5"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="13.5"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="13.5"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="13.5"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="13.5"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector140" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="14"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="14"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="14"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="14"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="14"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector150" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="15"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="15"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="15"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="15"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="15"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector160" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="16"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="16"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="16"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="16"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="16"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector180" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="18"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="18"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="18"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="18"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="18"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector200" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="20"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="20"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="20"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="20"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="20"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector220" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="22"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="22"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="22"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="22"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="22"/></Member>
+	</FontFamily>
+	<FontFamily name="EpsilonUIFontInspector240" virtual="true">
+		<Member alphabet="roman"><Font font="Interface\AddOns\Epsilon_GameobjectCatalogue\media\catalogue\context-font.ttf" height="24"/></Member>
+		<Member alphabet="korean"><Font font="Fonts\2002.TTF" height="24"/></Member>
+		<Member alphabet="simplifiedchinese"><Font font="Fonts\ARKai_T.ttf" height="24"/></Member>
+		<Member alphabet="traditionalchinese"><Font font="Fonts\blei00d.TTF" height="24"/></Member>
+		<Member alphabet="russian"><Font font="Fonts\FRIZQT___CYR.TTF" height="24"/></Member>
+	</FontFamily>
+</Ui>

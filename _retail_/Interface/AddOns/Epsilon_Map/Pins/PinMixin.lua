@@ -112,16 +112,26 @@ function EpsilonMap_PinEditorMixin:OnLoad()
 	ButtonFrameTemplate_HidePortrait(self)
 	ButtonFrameTemplate_HideAttic(self)
 	ButtonFrameTemplate_HideButtonBar(self)
+
+	--[[
 	self.TitleText:SetText("Edit Pin")
 	local titleBg = self:CreateTexture(nil, "ARTWORK")
 
 	titleBg:SetPoint("TOPLEFT", self.TitleBg)
 	titleBg:SetPoint("BOTTOMRIGHT", self.TitleBg)
 	titleBg:SetColorTexture(0.184, 0.29, 0.0, 1)
+	--]]
 	self.CancelButton:SetText("Delete")
 	self.CancelButton:SetScript("OnClick", function() EpsilonMap_PinEditorMixin.DeletePin(self) end)
 
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+	local titleText = "Edit Pin"
+	local titleDrag = false
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self.Inset, self.Inset.Bg)
 end
 
@@ -234,12 +244,14 @@ function EpsilonMap_PinPickerMixin:OnLoad()
 	ButtonFrameTemplate_HidePortrait(self)
 	ButtonFrameTemplate_HideAttic(self)
 	ButtonFrameTemplate_HideButtonBar(self)
+	--[[
 	local titleBg = self:CreateTexture(nil, "ARTWORK")
 
 	titleBg:SetPoint("TOPLEFT", self.TitleBg)
 	titleBg:SetPoint("BOTTOMRIGHT", self.TitleBg)
 	titleBg:SetColorTexture(0.184, 0.29, 0.0, 1)
 	self.TitleText:SetText("Pins");
+	--]]
 
 	self:SetClampedToScreen(true);
 
@@ -256,7 +268,16 @@ function EpsilonMap_PinPickerMixin:OnLoad()
 		end
 	end
 
-	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	--NineSliceUtil.ApplyLayoutByName(self.NineSlice, "Epsilon//GoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(self.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
+	local titleColor = CreateColor(0.184, 0.29, 0.0, 1)
+	local titleText = "Pins"
+	local titleDrag = false
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(self.NineSlice, 1, 24)            -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(self, titleColor, titleText, titleDrag) -- Add the title bar to the frame, with a drag bar.
+	self.CloseButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", 4, 9)
+	self:AdjustPointsOffset(4, 0)
+
 	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(self.Inset, self.Inset.Bg)
 end
 

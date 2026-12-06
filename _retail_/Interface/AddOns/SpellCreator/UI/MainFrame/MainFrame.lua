@@ -69,42 +69,26 @@ SCForgeMainFrame:EnableMouse(true)
 SCForgeMainFrame:SetClampedToScreen(true)
 SCForgeMainFrame:SetClampRectInsets(300, -300, 0, 500)
 
+NineSliceUtil.ApplyLayoutByName(SCForgeMainFrame.NineSlice, "EpsilonAlwaysBorderFrameTemplate")
+EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(SCForgeMainFrame.NineSlice, 2, 24)                                          -- Add the double button border to the top right of the frame.
+EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(SCForgeMainFrame, Constants.ADDON_COLORS.PERSONAL_VAULT, "PLACE HOLDER", true) -- Add the title bar to the frame, with a drag bar.
+SCForgeMainFrame.CloseButton:SetPoint("TOPRIGHT", SCForgeMainFrame, "TOPRIGHT", 4, 9)
 markTitleChanges(false)
 
-local titleBgColor = SCForgeMainFrame:CreateTexture(nil, "BACKGROUND")
-titleBgColor:SetPoint("TOPLEFT", SCForgeMainFrame.TitleBg)
-titleBgColor:SetPoint("BOTTOMRIGHT", SCForgeMainFrame.TitleBg)
-titleBgColor:SetColorTexture(Constants.ADDON_COLORS.PERSONAL_VAULT:GetRGBA())
 
-SCForgeMainFrame.TitleBgColor = titleBgColor
+--[[
+local titleBgColor = SCForgeMainFrame:CreateTexture(nil, "BACKGROUND") -- keeping for CTRL+F
+--]]
 
-local settingsButton = CreateFrame("BUTTON", nil, SCForgeMainFrame, "UIPanelButtonNoTooltipTemplate")
-settingsButton:SetSize(24, 24)
-settingsButton:SetPoint("RIGHT", SCForgeMainFrame.CloseButton, "LEFT", 4, 0)
-settingsButton.icon = settingsButton:CreateTexture(nil, "ARTWORK")
-settingsButton.icon:SetTexture("interface/buttons/ui-optionsbutton")
-settingsButton.icon:SetSize(16, 16)
-settingsButton.icon:SetPoint("CENTER")
+local settingsButton = CreateFrame("BUTTON", nil, SCForgeMainFrame, "SquareIconButtonTemplate")
+settingsButton:SetSize(28, 28)
+settingsButton:SetPoint("RIGHT", SCForgeMainFrame.CloseButton, "LEFT", 8, 0)
+settingsButton:SetIcon("Interface/Buttons/UI-OptionsButton")
 settingsButton:SetScript("OnClick", function()
 	-- Needs to be called twice because of a bug in Blizzard's frame - the first call will initialize the frame if it's not initialized
 	InterfaceOptionsFrame_OpenToCategory(Constants.ADDON_TITLE)
 	InterfaceOptionsFrame_OpenToCategory(Constants.ADDON_TITLE)
 end)
-settingsButton:SetScript("OnMouseDown", function(self)
-	local point, relativeTo, relativePoint, xOfs, yOfs = self.icon:GetPoint(1)
-	self.icon:SetPoint(point, relativeTo, relativePoint, xOfs + 2, yOfs - 2)
-end)
-settingsButton:SetScript("OnMouseUp", function(self)
-	local point, relativeTo, relativePoint, xOfs, yOfs = self.icon:GetPoint(1)
-	self.icon:SetPoint(point, relativeTo, relativePoint, xOfs - 2, yOfs + 2)
-end)
-settingsButton:SetScript("OnDisable", function(self)
-	self.icon:GetDisabledTexture():SetDesaturated(true)
-end)
-settingsButton:SetScript("OnEnable", function(self)
-	self.icon:GetDisabledTexture():SetDesaturated(false)
-end)
-
 SCForgeMainFrame.SettingsButton = settingsButton
 
 -- Help Button (Tutorial)
@@ -236,7 +220,7 @@ end)
 
 SCForgeMainFrame.MainHelpButton = help
 
-
+--[[
 local dragBar = CreateFrame("Frame", nil, SCForgeMainFrame)
 dragBar:SetPoint("TOPLEFT")
 dragBar:SetSize(size.x, 20)
@@ -253,6 +237,7 @@ dragBar:SetScript("OnDragStop", function(self)
 end)
 
 SCForgeMainFrame.DragBar = dragBar
+--]]
 
 local scrollFrame = CreateFrame("ScrollFrame", nil, SCForgeMainFrame.Inset, "UIPanelScrollFrameTemplate")
 scrollFrame:SetPoint("TOPLEFT", 0, -35)

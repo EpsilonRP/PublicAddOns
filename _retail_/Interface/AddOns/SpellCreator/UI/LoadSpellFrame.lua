@@ -325,11 +325,25 @@ local function init(callbacks)
 	local loadSpellFrame = CreateFrame("Frame", "SCForgeLoadFrame", SCForgeMainFrame, "ButtonFrameTemplate")
 	ButtonFrameTemplate_HidePortrait(loadSpellFrame)
 
-	NineSliceUtil.ApplyLayoutByName(loadSpellFrame.NineSlice, "EpsilonGoldBorderFrameTemplateNoPortrait")
+	NineSliceUtil.ApplyLayoutByName(loadSpellFrame.NineSlice, "EpsilonAlwaysBorderFrameTemplateNoPortrait")
 
-	loadSpellFrame:SetPoint("TOPLEFT", SCForgeMainFrame, "TOPRIGHT", 0, 0)
+	EpsilonLib.Utils.NineSlice.AddEpsilonAlwaysButtonBorders(loadSpellFrame.NineSlice, 1, 24)                             -- Add the double button border to the top right of the frame.
+	EpsilonLib.Utils.NineSlice.SetupEpsilonAlwaysTitleBar(loadSpellFrame, Constants.ADDON_COLORS.PHASE_VAULT, "Spell Vault") -- Add the title bar to the frame, with a drag bar.
+	loadSpellFrame.CloseButton:SetPoint("TOPRIGHT", loadSpellFrame, "TOPRIGHT", 4, 9)
+
+	EpsilonLib.Utils.NineSlice.SetBackgroundAsViewport(loadSpellFrame, loadSpellFrame.Bg)
+	loadSpellFrame.TopTileStreaks:SetColorTexture(43 / 255, 41 / 255, 35 / 255, 0.6)
+	loadSpellFrame.BottomTileStreaks = loadSpellFrame:CreateTexture(nil, "BORDER")
+	local bts = loadSpellFrame.BottomTileStreaks
+	bts:SetColorTexture(43 / 255, 41 / 255, 35 / 255, 0.6)
+	bts:SetPoint("BOTTOMLEFT")
+	bts:SetPoint("BOTTOMRIGHT")
+	bts:SetHeight(24)
+
+	loadSpellFrame:SetPoint("TOPLEFT", SCForgeMainFrame, "TOPRIGHT", 4, 0)
 	loadSpellFrame:SetSize(280, SCForgeMainFrame:GetHeight())
 	loadSpellFrame:SetFrameStrata("MEDIUM")
+
 
 	do
 		loadSpellFrame.Inset.Bg2 = loadSpellFrame.Inset:CreateTexture(nil, "BACKGROUND")
@@ -343,11 +357,6 @@ local function init(callbacks)
 		background:SetPoint("BOTTOMRIGHT", -19, 0)
 	end
 
-	loadSpellFrame:SetTitle("Spell Vault")
-	loadSpellFrame.TitleBgColor = loadSpellFrame:CreateTexture(nil, "BACKGROUND")
-	loadSpellFrame.TitleBgColor:SetPoint("TOPLEFT", loadSpellFrame.TitleBg)
-	loadSpellFrame.TitleBgColor:SetPoint("BOTTOMRIGHT", loadSpellFrame.TitleBg)
-	loadSpellFrame.TitleBgColor:SetColorTexture(Constants.ADDON_COLORS.PHASE_VAULT:GetRGBA())
 
 	loadSpellFrame.ImportSpellButton = createImportButton(loadSpellFrame, callbacks.import)
 	loadSpellFrame.SparkManagerButton = createSparkButton(loadSpellFrame)

@@ -1555,20 +1555,32 @@ local blizzAtlasDefinitions = {
 }
 
 
+-- Stock atlas tables spell "Rune-10-dark " with a trailing space; patched tables may not.
+local function findAtlas(name)
+	local info = C_Texture.GetAtlasInfo(name)
+	if info then return name, info end
+	local trimmed = strtrim(name)
+	if trimmed ~= name then
+		info = C_Texture.GetAtlasInfo(trimmed)
+		if info then return trimmed, info end
+	end
+end
+
 local function buildBlizzAtlasDefinitions()
 	for _, group in ipairs(blizzAtlasDefinitions) do
 		for _, item in ipairs(group.data) do
 			local itemFullName = ("%s - %s"):format(group.name, item.name)
-			local atlasInfo = C_Texture.GetAtlasInfo(item.atlas)
-
-			MTM:RegisterDefinition({
-				id = item.atlas,
-				name = itemFullName,
-				catID = group.category,
-				atlas = item.atlas,
-				width = atlasInfo.width,
-				height = atlasInfo.height,
-			})
+			local atlas, atlasInfo = findAtlas(item.atlas)
+			if atlas then
+				MTM:RegisterDefinition({
+					id = item.atlas, -- saved features refer to this id
+					name = itemFullName,
+					catID = group.category,
+					atlas = atlas,
+					width = atlasInfo.width,
+					height = atlasInfo.height,
+				})
+			end
 		end
 	end
 end

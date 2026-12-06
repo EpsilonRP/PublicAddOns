@@ -4,12 +4,20 @@
 ## Author: Warli
 ## Thanks: BinarySpace, Prosper, EpsilonDevTeam
 ## SavedVariables: Epsilon_ViewerDB
+## OptionalDeps: EpsilonLib
 
+
+
+utils.lua
+ui.lua
+Templates.xml
+Constants.lua
+DB_AnimKits.lua
+DB_TileSets.lua
+main.lua
 
 Libs\LibStub\LibStub.lua
 Libs\StdUi\StdUi.xml
-
-utils.lua
-Constants.lua
-main.lua
+old\old_utils.lua
+old\old_main.lua
 

@@ -1,0 +1,9 @@
+## Interface: 90207
+## Title: Epsilon_Visage
+## Notes: Toggle between Dracthyr form and Visage form with a timed command sequence.
+## Author: T
+## Version: 1.2
+## SavedVariables: VisageDB
+
+Epsilon_Visage.lua
+Bindings.xml

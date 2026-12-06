@@ -108,7 +108,7 @@
   <Frame name="EpsilonMapFeaturePicker" parent="EpsilonMapSidebarMapFrame" mixin="EpsilonMap_FeaturePickerMixin" hidden="true" inherits="ButtonFrameTemplate" frameStrata="DIALOG" enableMouse="true" movable="true" resizable="false" toplevel="true">
     <Size x="300" y="534" />
 	<Anchors>
-	   <Anchor point="LEFT" relativeTo="WorldMapFrame" relativePoint="RIGHT"/>
+	   <Anchor point="LEFT" relativeTo="WorldMapFrame" relativePoint="RIGHT" x="3"/>
     </Anchors>
 	<Layers>
 		<Layer level="ARTWORK">

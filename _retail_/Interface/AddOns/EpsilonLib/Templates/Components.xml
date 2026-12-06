@@ -1,0 +1,83 @@
+<Ui
+    xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\FrameXML\UI.xsd"
+>
+	<!--
+		Reusable button template. Generic panel button with EpsilonLib art.
+	-->
+	<Button
+        name="EpsiLib_ButtonTemplate"
+        virtual="true"
+        inherits="OptionsButtonTemplate"
+    >
+		<Size x="140" y="32" />
+
+		<NormalTexture
+            parentKey="normalTexture"
+            file="Interface\AddOns\EpsilonLib\Resources\EpsiLib_Panel_Button.blp"
+        >
+            <TexCoords left="0.02" right="0.98" top="0.05" bottom="0.95" />
+        </NormalTexture>
+
+		<PushedTexture
+            parentKey="pushedTexture"
+            file="Interface\AddOns\EpsilonLib\Resources\EpsiLib_Panel_Button.blp"
+        >
+            <TexCoords left="0.02" right="0.98" top="0.05" bottom="0.95" />
+		</PushedTexture>
+	</Button>
+
+	<!--
+		Reusable checkbutton template for toggling geosets / submeshes.
+		Renders an on/off toggle switch. Parent sets Text, checked state,
+		and reads componentIndex / geosetIndex / submeshIndex after OnClick.
+	-->
+	<CheckButton name="EpsiLib_GeosetCheckButtonTemplate" virtual="true" checked="true">
+        <Size x="200" y="35"/>
+        <NormalTexture file="Interface\AddOns\EpsilonLib\Resources\EpsiLib_Toggle_Off.blp" parentKey="NormalTexture">
+            <TexCoords left="0.05" top="0.1" right="0.95" bottom="0.9"/>
+        </NormalTexture>
+        <CheckedTexture file="Interface\AddOns\EpsilonLib\Resources\EpsiLib_Toggle_On.blp" parentKey="CheckedTexture">
+            <TexCoords left="0.05" top="0.1" right="0.95" bottom="0.9"/>
+        </CheckedTexture>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString inherits="QuestFontHighlightHuge" parentKey="Text"/>
+            </Layer>
+        </Layers>
+    </CheckButton>
+
+	<!--
+		Reusable scroll list container: a WowScrollBoxList + trim scrollbar.
+		Parent uses ScrollUtil.InitScrollBoxListWithScrollBar on
+		self.scrollFrame / self.scrollBar.
+	-->
+	<Frame
+        name="EpsiLib_ScrollListTemplate"
+        virtual="true"
+    >
+		<Size x="320" y="640" />
+
+		<Frames>
+			<Frame
+                name="$parentScrollFrame"
+                parentKey="scrollFrame"
+                inherits="WowScrollBoxList"
+            >
+				<Anchors>
+					<Anchor point="TOPLEFT" relativePoint="TOPLEFT" x="12" y="-12" />
+					<Anchor point="BOTTOMRIGHT" relativePoint="BOTTOMRIGHT" x="-30" y="12" />
+				</Anchors>
+			</Frame>
+
+			<EventFrame inherits="WowTrimScrollBar" parentKey="scrollBar">
+			    <Anchors>
+					<Anchor point="TOPRIGHT" />
+					<Anchor point="BOTTOMRIGHT" />
+				</Anchors>
+			</EventFrame>
+		</Frames>
+	</Frame>
+</Ui>
