@@ -624,6 +624,9 @@ end
 -- "Alt" here is the Select group click key (selectGroupClick), Alt unless changed in the key
 -- settings. With no key it is never held. With Shift as well, the runtime adds the clicked object
 -- to the selection, and its group joins it there (A.PumpAltClick).
+-- In Grab, where a runtime that reads the key (EPSILON_EDIT_MODE_GRABGROUPCLICK) selects the clicked
+-- object instead of picking it up, the group is selected and picked up. Shift
+-- changes nothing there.
 local function groupClickHeld()
     local key=E.GetBinding and E.GetBinding("selectGroupClick")
     if type(key)~="string" or key=="" then return false end
@@ -647,11 +650,48 @@ local function selectedCount(s)
     if count<1 then count=(s.foreground or 0)~=0 and 1 or 0 end
     return count
 end
-local function altClickAllowed()
+-- The click mode an Alt-click acts in now ("select" or "grab"), or nil.
+local function altClickMode()
     local runtime=E.LayoutsRuntime
-    if not runtime or not runtime.Behavior or runtime.Behavior()~="select" then return false end
-    if E.IsEditMode and not E.IsEditMode() then return false end
-    return selectionFree()
+    local behavior=runtime and runtime.Behavior and runtime.Behavior()
+    if behavior~="select" and not (behavior=="grab" and EPSILON_EDIT_MODE_GRABGROUPCLICK==1) then return end
+    if E.IsEditMode and not E.IsEditMode() then return end
+    return selectionFree() and behavior or nil
+end
+-- Shift with the Alt-click: the runtime added the clicked object, and once its details are read its
+-- group joins the selection (A.AddClickedGroup). Only the clicked object's details are waited for,
+-- and they are asked for at the click (readClicked), not after the other selected objects' (right
+-- after a large group joined, the first Shift+Alt-click often added only the
+-- object). Each click's group joins in turn (A.groupAdds): a click while an earlier one still waits
+-- doesn't replace it. With nothing else selected the group is selected, as for a click without
+-- Shift. A click that took the object out (it was selected already), an object in no group, a group
+-- an earlier click just added and the group a selected group's members just brought in leave it as
+-- it is. Details that never come are said, once.
+A.GroupAddWait=15
+local function clickedRecord(t,s)
+    local r=t and t.spawn and s.observations and s.observations[t.spawn]
+    if r and not r.cached and r.spawn==t.spawn and R.SameGuid(r.guid,t.guid) then return r end
+end
+-- The clicked object's own read, by its GUID (so also before the session has bound it). The
+-- session reads the other selected objects as well, and a large group that just joined can keep
+-- those reads going for many seconds. The object service asks again itself after Busy; a full
+-- request queue or a lost answer is asked again here.
+local retryRead={["queue-full"]=true,timeout=true,["transport-unavailable"]=true}
+local function readClicked(pending)
+    local editing,t=E.ObjectEditing,pending.target
+    if pending.read or pending.record or now()<(pending.readAt or 0) or not (editing.Ready and editing.Ready())
+        or not guidKey(t.guid) then return end
+    pending.read=true
+    local guid=t.guid
+    editing.Query({targets={{guid={guid[1],guid[2],guid[3],guid[4]}}}},function(snapshot,status,reason)
+        local r=status=="confirmed" and snapshot and snapshot.records and snapshot.records[1]
+        if r and R.SameGuid(r.guid,t.guid) and E.ContextMatches(r.context) then
+            pending.record=r
+            if editing.Publish then editing.Publish(r) end
+        elseif status~="confirmed" and retryRead[reason] then
+            pending.read,pending.readAt=nil,now()+.5
+        end
+    end)
 end
 function A.WatchSelection()
     local s=E.Session
@@ -675,15 +715,26 @@ function A.WatchSelection()
     local isGroup=t and t.isGroup==true or false
     if t==watch.target and isGroup==watch.isGroup then return end
     watch.target,watch.isGroup=t,isGroup
-    -- A newer selection replaces an Alt-click still waiting for its object's details, but a
-    -- selected group's members joining the clicked object (A.ExpandGroup) don't.
-    if not (A.selection and A.altClick and A.altClick.add) then A.altClick=nil end
-    if t and not isGroup and watch.alted and altClickAllowed() then
+    -- A newer selection replaces an Alt-click still waiting for its object's details. The groups of
+    -- earlier Shift+Alt-clicks still to join (A.groupAdds) wait on through later Shift-clicks and a
+    -- selected group's members joining the clicked object (A.ExpandGroup); any other selection
+    -- drops them.
+    A.altClick=nil
+    if not (watch.shifted or A.selection) then A.groupAdds=nil end
+    local mode=t and not isGroup and watch.alted and altClickMode()
+    if mode=="grab" then
+        A.altClick={target=t,deadline=time+A.WaitLimit,grab=true}
+    elseif mode and watch.shifted then
+        local expanding=watch.group and not watch.group.interrupted and watch.group.spawn
+        local adds=A.groupAdds or {joined={}}
+        local last=adds[#adds]
+        if last and last.target.generation==t.generation then adds[#adds]=nil end
+        local pending={target=t,before=watch.before,expanding=expanding and tostring(expanding) or nil,
+            deadline=time+A.GroupAddWait}
+        adds[#adds+1]=pending;A.groupAdds=adds
+        readClicked(pending)
+    elseif mode then
         A.altClick={target=t,deadline=time+A.WaitLimit}
-        if watch.shifted then
-            local expanding=watch.group and not watch.group.interrupted and watch.group.spawn
-            A.altClick.add,A.altClick.before,A.altClick.expanding=true,watch.before,expanding and tostring(expanding) or nil
-        end
     end
     local group=watch.group
     if isGroup then watch.group=t;return end
@@ -691,37 +742,68 @@ function A.WatchSelection()
     if not group or not t or group.interrupted or not watch.shifted then return end
     A.ExpandGroup(group,t)
 end
--- Shift with the Alt-click: the runtime added the clicked object, and once every selected object's
--- details are read its group joins the selection, as Add groups to selection does (A.AddGroups).
--- With nothing else selected the group is selected, as for a click without Shift. A click that took
--- the object out (it was selected already), an object in no group, the group a selected group's
--- members just brought in, and a selection that doesn't settle in time leave it as it is.
-local function pumpAddGroup(pending,s,state)
-    local count=selectedCount(s)
-    if count<pending.before then A.altClick=nil;return end
-    local c=count>pending.before and selectionFree() and A.Capture(state)
-    if c and not A.Ready(c) then c=nil end
-    if not c then
-        if now()>pending.deadline then A.altClick=nil end
-        return
+-- Whether a clicked object's group is still being read to join (A.AddClickedGroup). The selection
+-- step that follows holds A.selection.
+local function clickedGroupJoining()
+    local run=A.addGroupsRun
+    return run and run.clicked and not run.done and now()-run.at<A.GroupAddWait or false
+end
+-- The group of the first click whose details are in: "done" once its group joins or there is none
+-- to add, "details" while they are still on the way, "busy" while the selection is changing (an
+-- earlier click's group joining, say). It then waits up to A.GroupAddWait longer.
+local function addGroup(pending,s,state,count,adds)
+    local r=pending.added and (clickedRecord(pending.target,s) or pending.record)
+    if not r then
+        if now()<=pending.deadline then return "details" end
+        adds.late=adds.late or pending.added
+        return "done"
     end
-    A.altClick=nil
-    local key,clicked=guidKey(pending.target.guid),nil
-    for _,m in ipairs(c.members) do if key and guidKey(m.guid)==key then clicked=m;break end end
-    local id=clicked and groupId(clicked.record)
-    if not id or id==pending.expanding then return end
-    if c.multiple then A.AddGroups({id},c) else A.SelectGroup(id,c) end
+    local c=selectionFree() and not clickedGroupJoining() and (count>1 or A.Capture(state))
+    if not c then return now()>pending.deadline+A.GroupAddWait and "done" or "busy" end
+    local id=groupId(r)
+    if not id or id==pending.expanding or adds.joined[id] then return "done" end
+    adds.joined[id]=true
+    if count<=1 then A.SelectGroup(id,c) else A.AddClickedGroup(id,pending.target) end
+    return "done"
+end
+local function pumpGroupAdds(adds)
+    local s,runtime=E.Session,E.LayoutsRuntime
+    local behavior=runtime and runtime.Behavior and runtime.Behavior()
+    if not s or behavior~="select" then A.groupAdds=nil;return end
+    local state,count=E.DockState.Snapshot(),selectedCount(s)
+    -- Each click's count is checked as it comes: a click that took its object out is dropped.
+    for i=#adds,1,-1 do
+        local pending=adds[i]
+        if not pending.added and count<pending.before then table.remove(adds,i)
+        else
+            pending.added=pending.added or count>pending.before or nil
+            readClicked(pending)
+        end
+    end
+    local i=1
+    while adds[i] do
+        local step=addGroup(adds[i],s,state,count,adds)
+        if step=="done" then table.remove(adds,i) elseif step=="busy" then break else i=i+1 end
+    end
+    if adds.late then
+        adds.late=nil
+        warn("Couldn't read the clicked object in time, so its group wasn't added. Try again.")
+    end
+    if not adds[1] and A.groupAdds==adds then A.groupAdds=nil end
 end
 -- The Alt-clicked object's group, once its details are read. An object in no group stays
 -- selected without a word. Another selection, a multi-selection or another click mode drops it,
--- and so do details that never come.
+-- and so do details that never come. In Grab the group is picked up as it is selected (Select
+-- group's carry, as a blueprint's Spawn with Grab does), and an object in no group is picked up
+-- on its own, as a Grab click picks it up.
 function A.PumpAltClick()
+    if A.groupAdds then pumpGroupAdds(A.groupAdds) end
     local pending=A.altClick
     if not pending then return end
     local s,runtime=E.Session,E.LayoutsRuntime
     local state=E.DockState.Snapshot()
-    if not s or not runtime or not runtime.Behavior or runtime.Behavior()~="select" then A.altClick=nil;return end
-    if pending.add then return pumpAddGroup(pending,s,state) end
+    local behavior=runtime and runtime.Behavior and runtime.Behavior()
+    if not s or behavior~=(pending.grab and "grab" or "select") then A.altClick=nil;return end
     if s.targets[s.foreground]~=pending.target or (tonumber(state.multiCount) or 0)>1 then A.altClick=nil;return end
     local c=state.target==pending.target and A.Capture(state)
     if not c then
@@ -730,7 +812,8 @@ function A.PumpAltClick()
     end
     A.altClick=nil
     local groups=A.Groups(c)
-    if #groups==1 then A.SelectGroup(groups[1].id,c) end
+    if pending.grab and #groups==0 then return E.SelectionClipboard.Grab() end
+    if #groups==1 then A.SelectGroup(groups[1].id,c,pending.grab) end
 end
 -- A Shift or Alt box or lasso can't change a selected saved group. Its loaded members replace it
 -- instead, so the same shape drawn again adds to them or takes from them.
@@ -761,10 +844,12 @@ local function replaceReady(c)
     end
     return ok,why
 end
-function A.SelectGroup(id,c)
+function A.SelectGroup(id,c,carry)
     -- A single member uses the existing group-selection handshake. The replacement
     -- lease is only needed when explicitly replacing a multi-selection roster.
     local options=c.multiple and {replaceSelection=true,valid=function() return A.Current(c) end} or nil
+    -- carry: the group is picked up once selected, Grab staying on (GroupEditing.Select).
+    if carry then options=options or {};options.carry=true end
     return A.WhenReady(c,function() E.GroupEditing.Select(true,id,false,options) end,c.multiple and replaceReady or nil)
 end
 function A.SelectMember(r,c,remove)
@@ -1473,6 +1558,35 @@ function A.AddGroups(ids,c)
     readNext()
     return true
 end
+-- Shift with the Alt-click (A.PumpAltClick): the clicked object's group is read afresh and its
+-- members not selected yet join the selection, the clicked object staying selected. A group not all
+-- loaded nearby is refused, as Add groups to selection refuses it. It needs no details of the other
+-- selected objects, so it works on a selection of any size. The next click's group waits for it
+-- (run.clicked). The members' details are kept as the selection's own, so the session doesn't read
+-- them all again (which held up the next click's).
+function A.AddClickedGroup(id,t)
+    local s=E.Session
+    if not s or not t or not guidKey(t.guid) then return false end
+    local keep={context=E.GetOperationContext(),world=s.world,members={{guid={unpack(t.guid)}}}}
+    local run={clicked=true,at=now()};A.addGroupsRun=run
+    E.ObjectEditing.Query({group=id},function(snapshot,status,why)
+        if A.addGroupsRun~=run then return end
+        run.done=true
+        if status=="cancelled" then return end
+        if status~="confirmed" or not snapshot or not snapshot.records or #snapshot.records==0 then
+            return warn(why or ("Couldn't load group "..id..". Try again."))
+        end
+        E.ObjectEditing.ObserveAll(snapshot.records,true)
+        local count=partialGroup(snapshot)
+        if count then
+            return warn(("Only %d of %d members of Group %s are loaded. Move closer before adding the whole group."):format(#snapshot.records,count,id))
+        end
+        A.AddToSelection(snapshot.records,keep,function(ok,result)
+            if not ok and not result.changed then warn(result.reason) end
+        end)
+    end)
+    return true
+end
 -- "Link in chat": one selected object's Catalogue link, which the Catalogue builds and inserts.
 local function chatLinks()
     local catalogue=_G.EpsilonGameobjectCatalogue
@@ -1695,7 +1809,7 @@ local pump=(E.DriverFrame or CreateFrame)("Frame")
 function A.ResetContext()
     if A.busy and A.busy.priorBusy~=nil then EPSILON_EDIT_MODE_MULTIBUSY=0 end
     local j=A.selection
-    A.busy=nil;A.adoption=nil;A.selection=nil;A.waiting=nil;A.cache={};A.queries={};A.captured=nil;A.altClick=nil
+    A.busy=nil;A.adoption=nil;A.selection=nil;A.waiting=nil;A.cache={};A.queries={};A.captured=nil;A.altClick=nil;A.groupAdds=nil
     if j then j.callback(false,{added=j.added,unloaded=j.unloaded,reason=changedReason,changed=true}) end
 end
 pump:SetScript("OnUpdate",function(_,elapsed)

@@ -370,7 +370,9 @@ EditMode.bindingDefinitions = {
     {id="selectGroup",label="Select group",group="Selecting",button="EpsilonEditModeBindSelectGroup",optional=true},
     -- Held while clicking an object in Select: its saved group is selected (InspectorActions.WatchSelection).
     -- One key, Alt by default, that it may share with the modifier gestures; never Shift (Shift-click adds).
-    {id="selectGroupClick",label="Select group (hold + click)",group="Selecting",clickGesture=true,modifierGesture=true},
+    -- The runtime reads it too: in Grab a click with it held selects the object, and its group is picked up.
+    {id="selectGroupClick",label="Select group (hold + click)",group="Selecting",clickGesture=true,modifierGesture=true,
+        nativeGlobal="EPSILON_EDIT_MODE_KEY_SELECT_GROUP_CLICK"},
     -- The Inspector "..." menu's Add groups to selection (InspectorActions.AddGroupsKey).
     {id="addGroups",label="Add groups to selection",group="Selecting",button="EpsilonEditModeBindAddGroups",optional=true},
     {id="disbandGroup",label="Select members",group="Selecting",button="EpsilonEditModeBindDisbandGroup",optional=true},
@@ -439,7 +441,7 @@ for i = 1, #EditMode.bindingDefinitions do
     local definition = EditMode.bindingDefinitions[i]
     BINDING_BY_ID[definition.id] = definition
     definition.default = BINDING_DEFAULTS[definition.id]
-    -- The Select group click is read by Lua rather than the DLL, but is one held key all the same.
+    -- The Select group click is one held key, read by Lua and, in Grab, by the DLL.
     definition.native = definition.nativeGlobal ~= nil or definition.clickGesture == true
 end
 

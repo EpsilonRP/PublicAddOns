@@ -1428,13 +1428,15 @@ end
 -- Records read for display only (a saved group's members) refresh the session's bounded
 -- observation cache in one batch, without presenting them as the selection. They refresh the
 -- records it holds and add others only while it has room: a display read never retires one.
-function E.ObserveAll(records)
+-- selecting: the records are of objects about to join the selection, which would otherwise read
+-- each of them again; they are all kept, as the session keeps the records it reads.
+function E.ObserveAll(records,selecting)
     local session=EditMode.Session
     if not session or not session.Observe or not records or #records==0 then return end
     local held,room=session.observations or {},session.ObservationRoom
     inBatch(session,function()
         for _,r in ipairs(records) do
-            if r.context==session.context and (held[r.spawn] or not room or room(session)>0) then session:Observe(r) end
+            if r.context==session.context and (selecting or held[r.spawn] or not room or room(session)>0) then session:Observe(r) end
         end
     end)
 end
