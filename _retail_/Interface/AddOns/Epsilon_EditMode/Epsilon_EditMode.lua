@@ -356,7 +356,7 @@ local BINDING_DEFAULTS = {
     selectToggle = "1", grab = "2", cleanup = "4", paint = "3", catalogue = "K", lasso = "C", nearby = "N",
     snapToggle = "G", origins = "O",
     copy = "CTRL-C", paste = "CTRL-V",
-    selectGroup = "", addGroups = "", disbandGroup = "",
+    selectGroup = "", selectGroupClick = "ALT", addGroups = "", disbandGroup = "",
     undo = "CTRL-Z", redo = "CTRL-Y",
     nudgeTurnLeft = ",", nudgeTurnRight = ".", nudgeScaleDown = "[", nudgeScaleUp = "]",
     delete = "DELETE",
@@ -368,6 +368,9 @@ local BINDING_DEFAULTS = {
 EditMode.bindingDefinitions = {
     -- The Inspector's Select group button, for the selected object's group (LayoutsInspector.SelectGroupKey).
     {id="selectGroup",label="Select group",group="Selecting",button="EpsilonEditModeBindSelectGroup",optional=true},
+    -- Held while clicking an object in Select: its saved group is selected (InspectorActions.WatchSelection).
+    -- One key, Alt by default, that it may share with the modifier gestures; never Shift (Shift-click adds).
+    {id="selectGroupClick",label="Select group (hold + click)",group="Selecting",clickGesture=true,modifierGesture=true},
     -- The Inspector "..." menu's Add groups to selection (InspectorActions.AddGroupsKey).
     {id="addGroups",label="Add groups to selection",group="Selecting",button="EpsilonEditModeBindAddGroups",optional=true},
     {id="disbandGroup",label="Select members",group="Selecting",button="EpsilonEditModeBindDisbandGroup",optional=true},
@@ -414,7 +417,8 @@ EditMode.bindingDefinitions = {
     { id = "nudgeRight",   label = "Nudge Right",          group = "Movement", nativeGlobal = "EPSILON_EDIT_MODE_KEY_NUDGE_RIGHT" },
     { id = "nudgeUp",      label = "Nudge Up",             group = "Movement", nativeGlobal = "EPSILON_EDIT_MODE_KEY_NUDGE_UP" },
     { id = "nudgeDown",    label = "Nudge Down",           group = "Movement", nativeGlobal = "EPSILON_EDIT_MODE_KEY_NUDGE_DOWN" },
-    -- The three modifier gestures are the only actions a bare Shift, Ctrl or Alt may hold.
+    -- The three modifier gestures and the Select group click are the only actions a bare Shift, Ctrl
+    -- or Alt may hold.
     { id = "duplicate",    label = "Duplicate / Repeat",   group = "Gestures", nativeGlobal = "EPSILON_EDIT_MODE_KEY_DUPLICATE", modifierGesture = true },
     { id = "tempSnap",     label = "Temporarily Invert Snap", group = "Gestures", nativeGlobal = "EPSILON_EDIT_MODE_KEY_TEMP_SNAP", modifierGesture = true },
     { id = "grabScale",    label = "Grab Scroll Scale",    group = "Gestures", nativeGlobal = "EPSILON_EDIT_MODE_KEY_GRAB_SCALE", modifierGesture = true },
@@ -435,7 +439,8 @@ for i = 1, #EditMode.bindingDefinitions do
     local definition = EditMode.bindingDefinitions[i]
     BINDING_BY_ID[definition.id] = definition
     definition.default = BINDING_DEFAULTS[definition.id]
-    definition.native = definition.nativeGlobal ~= nil
+    -- The Select group click is read by Lua rather than the DLL, but is one held key all the same.
+    definition.native = definition.nativeGlobal ~= nil or definition.clickGesture == true
 end
 
 local VK = {
@@ -550,6 +555,7 @@ local function BindingKeyValidFor(definition, key)
     if type(key) ~= "string" or key == "" then return false end
     -- A bare modifier anywhere else would fire with every chord that uses it.
     if BARE_MODIFIER[key] and not definition.modifierGesture then return false end
+    if definition.clickGesture and key == "SHIFT" then return false end
     if definition.native then return NativeVirtualKey(key) ~= nil end
     return true
 end
@@ -661,12 +667,19 @@ function EditMode.BootstrapBindings()
     EditMode.PublishBindingGlobals()
 end
 
+-- The Select group click acts on a click in Select, the modifier gestures while placing or dragging,
+-- so they share a key instead of swapping it.
+local function SharedGestureKey(a, b)
+    return (a.clickGesture or b.clickGesture) and a.modifierGesture and b.modifierGesture or false
+end
+
 function EditMode.SetBinding(bindingId, key)
     local definition = BINDING_BY_ID[bindingId]
     if not definition or type(key) ~= "string" or (key == "" and not definition.optional) then return false, "Invalid binding." end
     if InCombatLockdown() then
         return false, "You can't change Edit Mode keys in combat."
     end
+    if definition.clickGesture and key == "SHIFT" then return false, "Shift-click already adds to the selection. Use another key." end
     if definition.native and not (definition.optional and key == "") and not NativeVirtualKey(key) then return false, "This action needs one supported physical key." end
     if not BindingKeyValidFor(definition, key) then return false, "Shift, Ctrl or Alt alone only works for the modifier gestures. Use another key." end
     local bindings = BindingDB()
@@ -686,7 +699,8 @@ function EditMode.SetBinding(bindingId, key)
     end
     for i = 1, #EditMode.bindingDefinitions do
         local other = EditMode.bindingDefinitions[i]
-        if key ~= "" and other.id ~= bindingId and EditMode.GetBinding(other.id) == key then
+        if key ~= "" and other.id ~= bindingId and EditMode.GetBinding(other.id) == key
+            and not SharedGestureKey(definition, other) then
             if not BindingKeyValidFor(other, oldKey) then
                 return false, "That key belongs to " .. other.label ..
                     ". Rebind that action first because these two keys cannot be swapped."

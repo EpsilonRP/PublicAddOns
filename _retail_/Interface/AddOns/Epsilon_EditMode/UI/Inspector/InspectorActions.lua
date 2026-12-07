@@ -616,27 +616,121 @@ function A.ExpandGroup(group,t)
     end)
     return true
 end
+-- Alt-click on an object in a saved group selects the whole group. The runtime selects the
+-- clicked object as for any click; once its details are read, its group replaces it, as the
+-- Inspector's Select group does (A.PumpAltClick). Alt counts as the click's within A.ShiftWindow,
+-- as Shift does. Only in Select, inside Edit Mode, and not while a Box or Lasso key is held:
+-- there the click is the shape's, and Alt takes objects out of it.
+-- "Alt" here is the Select group click key (selectGroupClick), Alt unless changed in the key
+-- settings. With no key it is never held. With Shift as well, the runtime adds the clicked object
+-- to the selection, and its group joins it there (A.PumpAltClick).
+local function groupClickHeld()
+    local key=E.GetBinding and E.GetBinding("selectGroupClick")
+    if type(key)~="string" or key=="" then return false end
+    if key=="ALT" then return IsAltKeyDown() and true or false end
+    if key=="CTRL" then return IsControlKeyDown() and true or false end
+    if E.IsKeyboardInputProtected and E.IsKeyboardInputProtected() then return false end
+    return IsKeyDown and IsKeyDown(key) and true or false
+end
+local SHAPE_KEYS={"boxSelect","lasso"}
+local function shapeKeyHeld()
+    if not E.GetBinding or not IsKeyDown then return false end
+    for _,id in ipairs(SHAPE_KEYS) do
+        local key=E.GetBinding(id)
+        if type(key)=="string" and key~="" and IsKeyDown(key) then return true end
+    end
+    return false
+end
+-- How many objects are selected: the published roster, or the foreground object alone.
+local function selectedCount(s)
+    local count=tonumber(EPSILON_EDIT_MODE_MULTICOUNT) or 0
+    if count<1 then count=(s.foreground or 0)~=0 and 1 or 0 end
+    return count
+end
+local function altClickAllowed()
+    local runtime=E.LayoutsRuntime
+    if not runtime or not runtime.Behavior or runtime.Behavior()~="select" then return false end
+    if E.IsEditMode and not E.IsEditMode() then return false end
+    return selectionFree()
+end
 function A.WatchSelection()
     local s=E.Session
     if not s or not s.targets then return end
     local time=now()
     if IsShiftKeyDown and IsShiftKeyDown() then watch.shiftAt=time end
+    if groupClickHeld() then watch.altAt=time end
     local foreground=s.foreground or 0
     if foreground~=watch.foreground then
         watch.foreground=foreground
         watch.shifted=watch.shiftAt~=nil and watch.shiftAt>=time-A.ShiftWindow
+        watch.alted=watch.altAt~=nil and watch.altAt>=time-A.ShiftWindow and not shapeKeyHeld()
+        -- The count before this click: a Shift-click on a selected object takes it out, and the
+        -- runtime then brings another selected object forward.
+        watch.before=watch.count or 0
     end
+    watch.count=selectedCount(s)
     local t=foreground~=0 and s.targets[foreground] or nil
     -- A new generation's target can follow it by a poll; the group is remembered meanwhile.
     if foreground~=0 and not t then return end
     local isGroup=t and t.isGroup==true or false
     if t==watch.target and isGroup==watch.isGroup then return end
     watch.target,watch.isGroup=t,isGroup
+    -- A newer selection replaces an Alt-click still waiting for its object's details, but a
+    -- selected group's members joining the clicked object (A.ExpandGroup) don't.
+    if not (A.selection and A.altClick and A.altClick.add) then A.altClick=nil end
+    if t and not isGroup and watch.alted and altClickAllowed() then
+        A.altClick={target=t,deadline=time+A.WaitLimit}
+        if watch.shifted then
+            local expanding=watch.group and not watch.group.interrupted and watch.group.spawn
+            A.altClick.add,A.altClick.before,A.altClick.expanding=true,watch.before,expanding and tostring(expanding) or nil
+        end
+    end
     local group=watch.group
     if isGroup then watch.group=t;return end
     watch.group=nil
     if not group or not t or group.interrupted or not watch.shifted then return end
     A.ExpandGroup(group,t)
+end
+-- Shift with the Alt-click: the runtime added the clicked object, and once every selected object's
+-- details are read its group joins the selection, as Add groups to selection does (A.AddGroups).
+-- With nothing else selected the group is selected, as for a click without Shift. A click that took
+-- the object out (it was selected already), an object in no group, the group a selected group's
+-- members just brought in, and a selection that doesn't settle in time leave it as it is.
+local function pumpAddGroup(pending,s,state)
+    local count=selectedCount(s)
+    if count<pending.before then A.altClick=nil;return end
+    local c=count>pending.before and selectionFree() and A.Capture(state)
+    if c and not A.Ready(c) then c=nil end
+    if not c then
+        if now()>pending.deadline then A.altClick=nil end
+        return
+    end
+    A.altClick=nil
+    local key,clicked=guidKey(pending.target.guid),nil
+    for _,m in ipairs(c.members) do if key and guidKey(m.guid)==key then clicked=m;break end end
+    local id=clicked and groupId(clicked.record)
+    if not id or id==pending.expanding then return end
+    if c.multiple then A.AddGroups({id},c) else A.SelectGroup(id,c) end
+end
+-- The Alt-clicked object's group, once its details are read. An object in no group stays
+-- selected without a word. Another selection, a multi-selection or another click mode drops it,
+-- and so do details that never come.
+function A.PumpAltClick()
+    local pending=A.altClick
+    if not pending then return end
+    local s,runtime=E.Session,E.LayoutsRuntime
+    local state=E.DockState.Snapshot()
+    if not s or not runtime or not runtime.Behavior or runtime.Behavior()~="select" then A.altClick=nil;return end
+    if pending.add then return pumpAddGroup(pending,s,state) end
+    if s.targets[s.foreground]~=pending.target or (tonumber(state.multiCount) or 0)>1 then A.altClick=nil;return end
+    local c=state.target==pending.target and A.Capture(state)
+    if not c then
+        if now()>pending.deadline then A.altClick=nil end
+        return
+    end
+    A.altClick=nil
+    local groups=A.Groups(c)
+    if #groups==1 then A.SelectGroup(groups[1].id,c) end
 end
 -- A Shift or Alt box or lasso can't change a selected saved group. Its loaded members replace it
 -- instead, so the same shape drawn again adds to them or takes from them.
@@ -1601,16 +1695,17 @@ local pump=(E.DriverFrame or CreateFrame)("Frame")
 function A.ResetContext()
     if A.busy and A.busy.priorBusy~=nil then EPSILON_EDIT_MODE_MULTIBUSY=0 end
     local j=A.selection
-    A.busy=nil;A.adoption=nil;A.selection=nil;A.waiting=nil;A.cache={};A.queries={};A.captured=nil
+    A.busy=nil;A.adoption=nil;A.selection=nil;A.waiting=nil;A.cache={};A.queries={};A.captured=nil;A.altClick=nil
     if j then j.callback(false,{added=j.added,unloaded=j.unloaded,reason=changedReason,changed=true}) end
 end
 pump:SetScript("OnUpdate",function(_,elapsed)
-    -- Every frame, so a Shift still down at the click is seen.
+    -- Every frame, so a Shift or Alt still down at the click is seen.
     A.WatchSelection()
     A.elapsed=(A.elapsed or 0)+elapsed
     if A.elapsed<.05 then return end;A.elapsed=0
     A.PumpAdoption()
     A.PumpSelection()
+    A.PumpAltClick()
     A.PumpWaiting()
     A.PumpCache()
 end)
