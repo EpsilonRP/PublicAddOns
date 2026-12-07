@@ -263,15 +263,11 @@ local function characterOwnState(geosetId, submeshId)
 	return shown
 end
 
--- What a click on a character geoset row does. "locked": a barber shop model
--- the character wears goes only when another choice of its option replaces
--- it, so the click stores nothing. "back": a barber shop model this ensemble
--- puts on goes back to the character's own. "toggle": hide or show it.
+-- What a click on a character geoset row does. "back": a barber shop model
+-- this ensemble puts on goes back to the character's own. "toggle": hide or
+-- show it.
 local function charGeosetClickAction(entry)
-	if entry.kind == "geoset" and entry.geosetId >= CHARACTER_COLLECTION_ID_BASE and entry.active then
-		if not entry.overridden then
-			return "locked"
-		end
+	if entry.kind == "geoset" and entry.geosetId >= CHARACTER_COLLECTION_ID_BASE and entry.active and entry.overridden then
 		if Ensemble.CanClearCharacterGeoset and Ensemble.CanClearCharacterGeoset() then
 			return "back"
 		end
@@ -301,11 +297,9 @@ local function addCharGeosetStateLines(entry)
 		GameTooltip:AddLine(("From the character: %s."):format(shownWord(entry.active)), 1, 1, 1, true)
 	end
 	local action = charGeosetClickAction(entry)
-	if action == "locked" then
-		GameTooltip:AddLine("Click: can't be turned off. Turn on another one to replace it.", nil, nil, nil, true)
-	elseif action == "back" then
+	if action == "back" then
 		GameTooltip:AddLine(("Click: back to the character's own %s."):format(entry.typeLabel or "piece"), nil, nil, nil, true)
-	elseif entry.kind == "geoset" and entry.geosetId >= CHARACTER_COLLECTION_ID_BASE then
+	elseif entry.kind == "geoset" and entry.geosetId >= CHARACTER_COLLECTION_ID_BASE and not entry.active then
 		GameTooltip:AddLine("Click: wear this one instead.", nil, nil, nil, true)
 	else
 		GameTooltip:AddLine(entry.active and "Click: hide it." or "Click: show it.", nil, nil, nil, true)
@@ -1395,18 +1389,9 @@ local function charGeosetEntryInitializer(button, data, node)
 			end
 
 			if entry.context == "character" then
-				-- A barber shop model the character wears (a hair style, say)
-				-- goes only when another choice of its option replaces it: an
-				-- ensemble can turn such a piece on, not off. So the click
-				-- stores nothing and says what to do instead. One this
-				-- ensemble puts on goes back to the character's own, like
-				-- the reset arrow (a stored "off" would be ignored).
-				local action = charGeosetClickAction(entry)
-				if action == "locked" then
-					UIErrorsFrame:AddMessage(("This %s can't be turned off. Turn on another one to replace it.")
-						:format(entry.typeLabel or "piece"), 1, 0.1, 0.1)
-					return
-				elseif action == "back" then
+				-- A barber shop model this ensemble puts on (a hair style,
+				-- say) goes back to the character's own, like the reset arrow.
+				if charGeosetClickAction(entry) == "back" then
 					resetCharGeosetRow(self)
 					return
 				end

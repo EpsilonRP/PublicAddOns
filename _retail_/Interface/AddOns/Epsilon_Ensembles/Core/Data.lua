@@ -460,6 +460,13 @@ function Data.BuildGeosetEntries(component, componentIndex, withParticles)
 end
 
 --------------------------------------------------------------------------
+-- The bare body, geoset 0000, sits in the model's group 0 with the hair
+-- styles (0001 and up). The list gives it a group of its own, "Body",
+-- listed above every other group, so it isn't filed under Hair Style.
+--------------------------------------------------------------------------
+local BODY_GROUP = -1
+
+--------------------------------------------------------------------------
 -- Build a nested geoset group structure for character geosets, suitable
 -- for a tree data provider. Geosets are grouped by type = floor(id / 100)
 -- (a collection piece by the group it sits in, when labels are given).
@@ -513,7 +520,7 @@ function Data.BuildCharacterGeosetGroups(characterGeosets, labels)
         -- names table (bare numbers otherwise, user report).
         local typeLabel = Data.GetCharacterGeosetGroupLabel(typeId, labels)
         local headerLabel = typeLabel
-        if labelCount[typeLabel] > 1 then
+        if labelCount[typeLabel] > 1 and typeId ~= BODY_GROUP then
             headerLabel = ("%s - Group %d"):format(typeLabel, typeId)
         end
         local geosets = {}
@@ -661,9 +668,13 @@ end
 
 ---@param geosetId number
 ---@param labels table|nil
----@return number  the group a geoset sits in: floor(id / 100), or for a
----                collection piece the group its DB2 row names
+---@return number  the group a geoset sits in: floor(id / 100), BODY_GROUP
+---                for the body 0000, or for a collection piece the group its
+---                DB2 row names
 function Data.GetCharacterGeosetGroupId(geosetId, labels)
+    if geosetId == 0 then
+        return BODY_GROUP
+    end
     local uses = labels and labels.geosets and labels.geosets[geosetId]
     if geosetId >= 10000 and uses and uses[1] then
         return uses[1].geosetType
@@ -677,6 +688,9 @@ end
 ---                else NPC ones marked "(NPC)"), the fixed name for item
 ---                groups, "Group N" otherwise; the fixed names without labels
 function Data.GetCharacterGeosetGroupLabel(typeId, labels)
+    if typeId == BODY_GROUP then
+        return "Body"
+    end
     if not labels then
         return Data.GetCharacterGeosetTypeName(typeId)
     end
