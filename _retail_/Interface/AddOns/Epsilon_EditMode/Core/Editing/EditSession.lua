@@ -1779,7 +1779,8 @@ function Session:AdmitManualTransform(target, tool, pose)
         if EditMode.Feedback and EditMode.Feedback.Warning then EditMode.Feedback.Warning(reason) end
         return nil, reason, true
     end
-    if tool ~= 1 and tool ~= 2 and tool ~= 3 then return nil, "That change couldn't be sent. Try again." end
+    -- 4: a typed scale about the pivot, which moves the position with the scale (LiteControls).
+    if tool ~= 1 and tool ~= 2 and tool ~= 3 and tool ~= 4 then return nil, "That change couldn't be sent. Try again." end
     if type(pose) ~= "table" then return nil, "Invalid transform." end
     local copy = {}
     for _, key in ipairs({"x","y","z","rx","ry","rz","scale"}) do

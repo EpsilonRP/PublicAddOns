@@ -468,7 +468,7 @@ Config.designRows={
     {id="keepMovement",controller="keepmovement",page="General",section="Keep on after Edit Mode closes",label="Noclip movement",help="",unit="",onBar=false,retired="",order=720},
     {id="keepInteriors",controller="keepwmoInteriors",page="General",section="Keep on after Edit Mode closes",label="WMO interiors",help="",unit="",onBar=false,retired="",order=730},
     {id="keepZoom",controller="keepextendedZoom",page="General",section="Keep on after Edit Mode closes",label="Farther camera zoom",help="",unit="",onBar=false,retired="",order=740},
-    {id="keepTools",controller="keeptools",page="General",section="Keep on after Edit Mode closes",label="Gizmos and keys",help="",unit="",onBar=false,retired="Removed from Settings: the Gizmo Dial's Gizmo switch sets it.",order=750},
+    {id="keepTools",controller="keeptools",page="Select and the gizmo",section="Gizmo",label="Show the gizmo outside Edit Mode",help="The gizmo and its keys stay on after Edit Mode closes, on the object you select with a command. The Gizmo Dial's Gizmo option and /editmode gizmo set the same switch.",unit="",onBar=false,retired="",order=750},
     {id="keepSpawn",controller="keepspawnWithGrab",page="General",section="Keep on after Edit Mode closes",label="Grab new spawns",help="",unit="",onBar=false,retired="Removed from Settings: Grab new spawns outside Edit Mode works on its own, and the Gizmo Dial's Grab switch sets it.",order=760},
     {id="ctrlCollect",controller="catalogueQuickCollectionAssign",page="Catalogue",section="Catalogue",label="Ctrl-click adds to a collection",help="",unit="",onBar=false,retired="",order=770},
     {id="windowScale",controller="windowScale",page="Interface",section="Size",label="UI scale",help="Scales every Edit Mode frame (the bar, hotbar, hints, inspector, Catalogue and windows) on top of the game's UI Scale, which they already follow. The world keeps its size.",unit="%",onBar=false,retired="",order=790},
@@ -562,7 +562,7 @@ Config.descriptions={
     ["Game UI"]="Which parts of the game's interface hide while Edit Mode is open.",
     Sounds="Retail player housing's editor sounds. The game's Sound Effects volume applies to them too.",
     [KEY_PAGES.edit]="Keys Edit Mode uses while it is open. Click a key to change it.",
-    [KEY_PAGES.game]="The same actions in the game's Key Bindings, for use after Edit Mode closes while the Gizmo Dial's Gizmo switch is on. The noclip and WMO interior keys also need their Keep switch under Noclip and camera. While Edit Mode is open, its own keys apply instead.",
+    [KEY_PAGES.game]="The same actions in the game's Key Bindings, for use after Edit Mode closes while Show the gizmo outside Edit Mode is on (Gizmo and snapping, or the Gizmo Dial's Gizmo option). The noclip and WMO interior keys also need their Keep switch under Noclip and camera. While Edit Mode is open, its own keys apply instead.",
 }
 Config.designMap={}
 for _,meta in ipairs(Config.designRows) do
@@ -628,7 +628,7 @@ local settingsLayout={
         {"Outline colors",{"hoverOutlineColor","selectedOutlineColor","groupOutlineColor"},"Appearance"},
         {"Glow",{"nativeGlowOutlineAlpha","nativeGlowBodyIntensity"},"Appearance"}}},
     {"Gizmo and snapping",{
-        {"Gizmo",{"gizmoReadout"},"Editing"},
+        {"Gizmo",{"keeptools","gizmoReadout"},"Editing"},
         {"Tool buttons",{"gizmoToolRowOutside","gizmoToolRowInside","gizmoToolRowFade","gizmoToolRowDistance",
             "gizmoToolRowSteady"},"Interface"},
         {"Vertex snapping",{"vsnap","vrad","grabVertex"},"Editing"}}},
@@ -644,7 +644,7 @@ local settingsLayout={
         {"Pointer",{"originCursorFade","originCursorRadius","originCursorBaseAlpha"},"Appearance"}}},
     {"Noclip and camera",{
         {"Keep on after Edit Mode closes",{"keepcamera","keepmovement","keepwmoInteriors","keepextendedZoom",
-            "keeptools","keepspawnWithGrab"},"Editing"}}},
+            "keepspawnWithGrab"},"Editing"}}},
     {"Undo",{
         {"Undo",{"historyLimit"},"Editing"}}},
     {"Windows and buttons",{

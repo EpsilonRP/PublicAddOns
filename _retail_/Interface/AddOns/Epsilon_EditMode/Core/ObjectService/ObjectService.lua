@@ -62,7 +62,7 @@ function Service:Reset(reason)
     local pending,waiting,held=self.pending,self.waiting,self.mutations
     self.pending,self.waiting,self.snapshots,self.reads,self.mutations={}, {}, {}, {}, {}
     self.ready,self.hello,self.unavailable=false,nil,false
-    self.behindWarned=nil
+    self.behindWarned,self.quietRetry,self.quietRetried=nil,nil,nil
     self.context,self.unavailableReason,self.greetedAt=nil,nil,nil
     -- The fourth argument marks a retired request: no later callback arrives.
     for _,p in pairs(pending) do p.callback(nil,mutating(p.verb) and "unknown" or "cancelled",reason,true) end
@@ -220,7 +220,13 @@ function Service:Hello(permit)
             -- runtime is starting nothing is said, and the next demand greets again at once.
             local missing=EditMode.RuntimeRunning and not EditMode.RuntimeRunning()
             local text=missing and EditMode.RuntimeMissingText()
+            -- The tick's own greeting, which no action waits for (at login or after a phase change,
+            -- while the server is still placing the player), is asked once more before a lost or busy
+            -- answer is reported (see Tick). A greeting an action waits for, a second loss, or a
+            -- refusal is reported at once.
+            local quiet=#self.waiting==0 and not self.quietRetried and retryableGreeting[self.unavailableReason]
             if missing and not text then self.greetedAt=nil
+            elseif quiet then self.quietRetry=true
             elseif EditMode.GameObjectTransport then
                 EditMode.GameObjectTransport.Warn(text or "Edit Mode can't change objects on this realm right now.")
             end
@@ -233,7 +239,7 @@ function Service:Hello(permit)
         local waiting=self.waiting; self.waiting={}
         for _,callback in ipairs(waiting) do callback(true) end
     end
-    self.greetedAt=requestTime(self)
+    self.greetedAt,self.quietRetry=requestTime(self),nil
     local request,reason=self:Send(1,"Hello",W.Zero,nil,complete,nil,permit)
     self.hello=request
     if not request then complete(nil,"rejected",reason) end
@@ -247,7 +253,7 @@ function Service:Ensure(callback,permit)
         local due=not self.greetedAt or requestTime(self)-self.greetedAt>=GreetingRetrySeconds
         if retryableGreeting[self.unavailableReason] and (permit==IdentityRead or due) then
             -- A new demand may recover a lost/busy greeting; other callers at most once
-            -- per interval. Tick never retries it while idle, and an unsupported or
+            -- per interval. Tick retries only its own lost greeting, once, and an unsupported or
             -- denied contract remains terminal.
             self.unavailable,self.unavailableReason=false,nil
         else callback(false,self.unavailableReason or "unsupported");return false end
@@ -420,6 +426,10 @@ function Service:Tick()
     -- Learn the runtime's bits as soon as it answers, so a later world change finds them known.
     if self.runtimeFeatures==nil then self:RuntimeFeatures() end
     if not receive(self) then return end
+    if self.quietRetry and self.unavailable and requestTime(self)-(self.greetedAt or 0)>=GreetingRetrySeconds then
+        -- The one quiet retry of a lost greeting that no action waited for (see Hello).
+        self.quietRetry,self.quietRetried,self.unavailable,self.unavailableReason=nil,true,false,nil
+    end
     if not self.ready and not self.unavailable then self:Hello() end
     local now=requestTime(self); local expired,late={}, {}
     for _,request in pairs(self.pending) do

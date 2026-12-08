@@ -15,6 +15,10 @@ local controls = { camera = false, movement = false, wmoInteriors = false, exten
 local cameraFeatureKeys = { "camera", "movement", "wmoInteriors", "extendedZoom" }
 local liteActive, loggingOut, inWorld = false, false, false
 local session, phaseQuery, lastFailure, commandSend
+-- When the character last came out of a loading screen, and how long after it a refusal of the
+-- phase rights waits for them (see Reconcile).
+local enteredWorldAt
+local PHASE_RIGHTS_WAIT = 10
 local processedRows = setmetatable({}, { __mode = "k" })
 local Reconcile
 
@@ -79,7 +83,32 @@ local function FeatureActive(key)
         mode.KeepWhenClosed(key) == true))
 end
 
+-- Noclip movement is saved per character: liteCameraControls.movementByCharacter, keyed by the
+-- character's GUID. The game knows it from login on; until then movement stays off.
+local movementLoaded = false
+local function CharacterKey()
+    return type(UnitGUID) == "function" and UnitGUID("player") or nil
+end
+local function SaveMovement(value)
+    local key, saved = CharacterKey(), EpsilonEditModeDB and EpsilonEditModeDB.liteCameraControls
+    if not key or type(saved) ~= "table" then return end
+    if type(saved.movementByCharacter) ~= "table" then
+        if not value then return end
+        saved.movementByCharacter = {}
+    end
+    saved.movementByCharacter[key] = value and true or nil
+end
+local function LoadMovement()
+    if movementLoaded then return end
+    local key, saved = CharacterKey(), EpsilonEditModeDB and EpsilonEditModeDB.liteCameraControls
+    if not key or type(saved) ~= "table" then return end
+    movementLoaded = true
+    local choices = saved.movementByCharacter
+    controls.movement = type(choices) == "table" and choices[key] == true
+end
+
 local function DesiredMovement()
+    LoadMovement()
     return FeatureActive("movement") and controls.movement
 end
 
@@ -114,9 +143,7 @@ end
 local function StopMovement(message, unanswered)
     session = nil
     controls.movement = false
-    if not unanswered and EpsilonEditModeDB and EpsilonEditModeDB.liteCameraControls then
-        EpsilonEditModeDB.liteCameraControls.movement = false
-    end
+    if not unanswered then SaveMovement(false) end
     if message then lastFailure = message; Warn(message) end
     NativeState()
     Refresh()
@@ -264,8 +291,11 @@ Reconcile = function()
         end
         return
     end
-    -- The runtime checks the server's phase rights itself; say so instead of waiting.
+    -- The runtime checks the server's phase rights itself; say so instead of waiting. The server
+    -- sends them when the character enters a phase, which at login comes after the world has
+    -- loaded, so for a short while after a loading screen a refusal waits for them first.
     if _G.EPSILON_EDIT_MODE_MOVEMENT_NOCLIP_ALLOWED == 0 then
+        if enteredWorldAt and GetTime() - enteredWorldAt <= PHASE_RIGHTS_WAIT then return end
         StopMovement("Noclip movement works only in phases where you can build.", true)
         return
     end
@@ -335,9 +365,9 @@ function API.SetMovement(value)
         StopMovement("Noclip movement needs EpsilonLib to confirm Fly Mode.")
         return false
     end
-    controls.movement = value
+    controls.movement, movementLoaded = value, true
     lastFailure = nil
-    if EpsilonEditModeDB then EpsilonEditModeDB.liteCameraControls.movement = value end
+    SaveMovement(value)
     Reconcile()
     Refresh()
     return true
@@ -374,7 +404,7 @@ end
 function API.FeatureActive(key) return FeatureActive(key) == true end
 
 function API.CameraEnabled() return controls.camera end
-function API.MovementEnabled() return controls.movement end
+function API.MovementEnabled() LoadMovement(); return controls.movement end
 function API.WmoInteriorsEnabled() return controls.wmoInteriors end
 function API.ExtendedZoomEnabled() return controls.extendedZoom end
 function API.ExtendedZoomMultiplier() return controls.extendedZoomMultiplier end
@@ -436,7 +466,9 @@ events:SetScript("OnEvent", function(_, event, value, ...)
         EpsilonEditModeDB.liteNoclipFlyRestore = nil
         local saved = EpsilonEditModeDB.liteCameraControls
         controls.camera = saved.camera == true
-        controls.movement = saved.movement == true
+        -- The former account-wide movement choice is retired; it is saved per character now.
+        saved.movement = nil
+        LoadMovement()
         controls.wmoInteriors = saved.wmoInteriors == true
         controls.extendedZoom = saved.extendedZoom == true
         controls.extendedZoomMultiplier = ZoomMultiplier(saved.extendedZoomMultiplier)
@@ -456,7 +488,7 @@ events:SetScript("OnEvent", function(_, event, value, ...)
         loggingOut = false
         NativeState()
     elseif event == "PLAYER_ENTERING_WORLD" then
-        inWorld = true
+        inWorld, enteredWorldAt = true, GetTime()
         Reconcile(); Refresh()
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         inWorld, session = false, nil

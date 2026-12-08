@@ -3087,6 +3087,21 @@ EditMode.slash.tint   = function() ToggleTintMode() end
 EditMode.slash.customize = function() ToggleTintMode() end
 EditMode.slash.grab   = function() if ToggleGrabMode then ToggleGrabMode() end end
 EditMode.slash.origins = function() ToggleOriginSelectors() end
+-- The gizmo outside Edit Mode, the same switch as the Gizmo Dial's Gizmo option and Settings > Gizmo and
+-- snapping. "on" or "off" sets it; no word flips it. Like the dial, it changes nothing in combat.
+EditMode.slash.gizmo  = function(rest)
+    local word = tostring(rest or ""):match("^%s*(.-)%s*$"):lower()
+    if word ~= "" and word ~= "on" and word ~= "off" then
+        return print(EditMode.CHAT_SENTINEL .. " /editmode gizmo [on|off] shows or hides the gizmo outside Edit Mode.")
+    end
+    if InCombatLockdown() then return EditMode.Feedback.Info("Edit Mode is unavailable in combat.") end
+    local mode = EditMode.LiteMode
+    local show = word == "on" or (word == "" and not mode.KeepWhenClosed("tools"))
+    mode.SetKeepWhenClosed("tools", show)
+    local settings = EditMode.DockSettings
+    if settings and settings.frame and settings.frame:IsShown() and settings.Refresh then settings.Refresh() end
+    EditMode.Feedback.Info(show and "The gizmo shows outside Edit Mode." or "The gizmo is hidden outside Edit Mode.")
+end
 EditMode.slash.hideui = function(rest)
     rest = tostring(rest or ""):match("^%s*(.-)%s*$"):lower()
     local enabled
@@ -3129,6 +3144,7 @@ SlashCmdList.EPSILONEDITMODE = function(msg)
     if fn then return fn(rest or "") end
     print(EditMode.CHAT_SENTINEL .. " /editmode enters Edit Mode; /editmode off exits. move|rotate|scale switch tool; pivot flips world/local.")
     print(EditMode.CHAT_SENTINEL .. " /editmode log opens the operation log (Copy/Live, Clear).")
+    print(EditMode.CHAT_SENTINEL .. " /editmode gizmo [on|off] shows or hides the gizmo outside Edit Mode.")
     print(EditMode.CHAT_SENTINEL .. " Options: /editmode options opens settings for rendering, selection, snapping, and placement.")
     print(EditMode.CHAT_SENTINEL .. " Edit UI: /editmode hideui [on|off] hides the player frame, minimap/buttons, buffs, and debuffs while editing.")
     print(EditMode.CHAT_SENTINEL .. " Snapping: " ..
