@@ -18,12 +18,14 @@ end
 
 -- Reserve most of each frame for the game and visible previews. A hidden catalogue
 -- still gets one opportunity per frame, without adding a 30 ms delay to every slice.
+-- The share is of the frame, so a low frame rate does not starve loading: 4 ms open and
+-- 2 ms hidden at 60 fps, at most 12 and 6 ms at 10 fps and below.
 -- GetFramerate is present in the build-matched 9.2.7 FrameXML.
 function Work.Budget(background)
     local active = foreground and not background
     local fps = type(GetFramerate) == "function" and tonumber(GetFramerate()) or 60
     if not fps or fps <= 0 then fps = 60 end
-    return math.max(0.5, math.min(active and 4 or 2, (1000 / fps) * (active and 0.24 or 0.12)))
+    return math.max(0.5, math.min(active and 12 or 6, (1000 / fps) * (active and 0.24 or 0.12)))
 end
 
 function Work.SetForeground(on) foreground = on and true or false end
@@ -85,6 +87,10 @@ function Work.Schedule(callback, background)
     requestPump()
     return true
 end
+
+-- Callbacks still waiting for a slice. Idle-priority work (Data's background availability check)
+-- takes a slice only when this is zero.
+function Work.Pending() return last - first + 1 end
 
 local function recordCost(stats, started)
     if not stats then return end

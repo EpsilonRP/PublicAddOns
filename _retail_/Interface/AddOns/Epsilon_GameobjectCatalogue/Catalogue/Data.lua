@@ -110,10 +110,10 @@ local function budget(background, active)
     return foreground and active or background
 end
 
-local function schedule(callback)
+local function schedule(callback, background)
     local Work = EditMode.Cat.Work
-    if Work and Work.Schedule then Work.Schedule(callback); return end
-    C_Timer.After(foreground and 0 or BACKGROUND_DELAY, callback)
+    if Work and Work.Schedule then Work.Schedule(callback, background); return end
+    C_Timer.After((foreground and not background) and 0 or BACKGROUND_DELAY, callback)
 end
 
 -- Build statistics: was this login a cache hit, and what did the build cost. Read-only, never
@@ -276,6 +276,206 @@ local function classifyOne(i, A, outCat, outSub, outFlags)
     outCat[i], outSub[i], outFlags[i] = Classifier.Classify(fileid, searchName, A)
 end
 
+-- Model availability ----------------------------------------------------------------------
+-- Which rows' model files the game can load: a patch or the CDN lists them. Checking means a
+-- walk over every row, so the result is saved with the Catalogue (availability) under the object
+-- index's identity and the patch revision. A login or /reload with a saved result publishes it at
+-- once and checks again in the background; only a different answer republishes the listing.
+-- availabilityKey names the set of unavailable files itself, so what is derived from it (search
+-- recall, the saved expansion sort) stays valid across game starts while that set is unchanged.
+local AVAILABILITY_SAVED = "availability-saved-v1"
+local AVAILABILITY_RETRIES = 3
+-- A background check takes its slices only while no other Catalogue work is queued, so it never
+-- slows a listing that is still loading; past this many seconds of waiting it stops waiting.
+local AVAILABILITY_IDLE_POLL, AVAILABILITY_IDLE_LIMIT = 0.25, 120
+local GAP_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
+local GAP_DIGIT, GAP_VALUE = {}, {}
+for at = 1, #GAP_DIGITS do
+    GAP_DIGIT[at - 1] = GAP_DIGITS:sub(at, at)
+    GAP_VALUE[GAP_DIGITS:byte(at)] = at - 1
+end
+
+-- Sorted FileDataIDs as the gaps between them in base-64 digits, five bits each, lowest first,
+-- with digits from 32 up continuing the number (as Expansions saves its sort).
+local function encodeFiles(missing)
+    local ids = {}
+    for fid in pairs(missing) do ids[#ids + 1] = fid end
+    table.sort(ids)
+    local out, last = {}, 0
+    for at = 1, #ids do
+        local gap = ids[at] - last
+        last = ids[at]
+        repeat
+            local low = gap % 32
+            gap = (gap - low) / 32
+            out[#out + 1] = GAP_DIGIT[gap > 0 and low + 32 or low]
+        until gap == 0
+    end
+    return table.concat(out), #ids
+end
+
+local function decodeFiles(text, expected)
+    local files, chunks, chunk, n = {}, {}, nil, 0
+    local value, scale, last = 0, 1, 0
+    local byte = string.byte
+    for i = 1, #text do
+        local digit = GAP_VALUE[byte(text, i)]
+        if not digit then return nil end
+        if digit >= 32 then
+            value, scale = value + (digit - 32) * scale, scale * 32
+        else
+            last, value, scale = last + value + digit * scale, 0, 1
+            if files[last] then return nil end
+            files[last], n = true, n + 1
+            if not chunk or #chunk >= 128 then chunk = {}; chunks[#chunks + 1] = chunk end
+            chunk[#chunk + 1] = last
+        end
+    end
+    if scale ~= 1 or n ~= expected then return nil end
+    return files, chunks
+end
+
+local function availabilityDigest(encoded, files)
+    local ok, hash = pcall(EpsilonEditMode_CatalogueCacheHashView, "catalogue-availability-v2\n" .. encoded)
+    if not ok or type(hash) ~= "string" or #hash ~= 64 then return nil end
+    return "availability-v2:" .. tostring(files) .. ":" .. hash
+end
+
+local function savedAvailabilityKey()
+    if not sourceKey then return nil end
+    local patch = EditMode.Cat.PatchData
+    return AVAILABILITY_SAVED .. "\n" .. sourceKey .. "\n" .. tostring(patch and patch.GetRevision and patch.GetRevision())
+end
+
+local function readSavedAvailability()
+    local db = EditMode.db
+    local saved = type(db) == "table" and db.availability
+    local key = savedAvailabilityKey()
+    if type(saved) ~= "table" or not key or saved.key ~= key or type(saved.files) ~= "string"
+        or type(saved.count) ~= "number" or type(saved.rows) ~= "number"
+        or type(saved.digest) ~= "string" then return nil end
+    local files, chunks = decodeFiles(saved.files, saved.count)
+    if not files or availabilityDigest(saved.files, saved.count) ~= saved.digest then return nil end
+    return { files = files, chunks = chunks, count = saved.count, rows = saved.rows, digest = saved.digest }
+end
+
+local function saveAvailability(encoded, files, rows, digest)
+    local db = EditMode.db
+    if type(db) ~= "table" then return end
+    local key = savedAvailabilityKey()
+    if not key or not digest then db.availability = nil; return end
+    db.availability = { key = key, digest = digest, files = encoded, count = files, rows = rows }
+end
+
+-- Walks every row in Work slices and hands done() the unavailable files. A background check never
+-- shows progress and yields to the listing's own work.
+local function checkAvailability(myToken, background, done, failed)
+    local query = C_Epsilon and C_Epsilon.PatchCatalogue_GetFileAvailability
+    local at, generation, missing, chunks, rows, files = 1, nil, {}, {}, 0, 0
+    local started = wall()
+    local step
+    local function queueStep()
+        local Work = EditMode.Cat.Work
+        if not (background and Work and Work.Pending) then schedule(step, background); return end
+        local function try()
+            if myToken ~= token then return end
+            if Work.Pending() > 0 and wall() - started < AVAILABILITY_IDLE_LIMIT * 1000 then
+                C_Timer.After(AVAILABILITY_IDLE_POLL, try)
+                return
+            end
+            schedule(step, true)
+        end
+        try()
+    end
+    step = function()
+        if myToken ~= token then return end
+        local Work = EditMode.Cat.Work
+        local deadline = Work and Work.Deadline()
+        local limit = background and PERSIST_BG or budget(PERSIST_BG, PERSIST_FG)
+        local maximum = math.min(at + limit - 1, count)
+        repeat
+            local last = math.min(at + 127, maximum)
+            if not Data.PrepareReadBatch(at, last - at + 1, false) then
+                failed("cached object read failed"); return
+            end
+            local ids = {}
+            for i = at, last do
+                local fid = storedRow(i)
+                ids[#ids + 1] = fid or 0
+            end
+            local ok, available, revision = pcall(query, ids, #ids)
+            if not ok or type(available) ~= "table" or type(revision) ~= "string" or revision == "" then
+                failed("native availability unavailable"); return
+            end
+            if generation and generation ~= revision then failed("file registration changed"); return end
+            generation = revision
+            for j = 1, #ids do
+                if type(available[j]) ~= "boolean" then failed("invalid availability batch"); return end
+                local fid = ids[j]
+                if not available[j] then
+                    rows = rows + 1
+                    if not missing[fid] then
+                        missing[fid], files = true, files + 1
+                        local chunk = chunks[#chunks]
+                        if not chunk or #chunk >= 128 then chunk = {}; chunks[#chunks + 1] = chunk end
+                        chunk[#chunk + 1] = fid
+                    end
+                end
+            end
+            at = last + 1
+        until at > maximum or (Work and Work.Expired(deadline))
+        if not background then EditMode.Cat.Fire("DATA_PROGRESS", at - 1, count) end
+        if at <= count then queueStep(); return end
+        clearBatch()
+        Data.stats.availabilityWallMs = math.max(0, wall() - started)
+        local encoded = encodeFiles(missing)
+        -- Without a digest, fall back to this registration's generation and save nothing.
+        local digest = availabilityDigest(encoded, files)
+        done({ files = missing, chunks = chunks, count = files, rows = rows, encoded = encoded,
+            digest = digest, key = digest or ("availability-v1:" .. tostring(generation)) })
+    end
+    queueStep()
+end
+
+local function applyAvailability(result)
+    unavailableFiles, unavailableChunks, availabilityKey = result.files, result.chunks, result.key
+    Data.stats.unavailableRows, Data.stats.unavailableFiles = result.rows, result.count
+    saveAvailability(result.encoded, result.count, result.rows, result.digest)
+end
+
+-- Checks again behind a published saved result. The same answer changes nothing; a different one
+-- (a patch or CDN file came or went since the save) is published as a new generation, once no
+-- classification build or edit write could be cut short by it.
+local function recheckAvailability(myToken, attempt)
+    Data.stats.availability = "saved; checking again"
+    checkAvailability(myToken, true, function(result)
+        if result.key == availabilityKey then
+            Data.stats.unavailableRows = result.rows
+            saveAvailability(result.encoded, result.count, result.rows, result.digest)
+            Data.stats.availability = "checked"
+            return
+        end
+        local function publishChanged()
+            if myToken ~= token then return end
+            if building or next(dirtyViewIndices) ~= nil then C_Timer.After(1, publishChanged); return end
+            applyAvailability(result)
+            Data.stats.availability = "checked; changed since the saved check"
+            token = token + 1
+            EditMode.Cat.Fire("DATA_READY", count)
+        end
+        publishChanged()
+    end, function(reason)
+        if myToken ~= token then return end
+        clearBatch()
+        Data.stats.availability = "saved; check again failed: " .. reason
+        if reason == "file registration changed" and (attempt or 1) < AVAILABILITY_RETRIES then
+            C_Timer.After(2, function()
+                if myToken == token then recheckAvailability(myToken, (attempt or 1) + 1) end
+            end)
+        end
+    end)
+end
+
 -- Build pipeline --------------------------------------------------------------------------
 local function finish(myToken, cacheHit, t0)
     if myToken ~= token then return end
@@ -291,61 +491,26 @@ local function finish(myToken, cacheHit, t0)
     end
     local query = C_Epsilon and C_Epsilon.PatchCatalogue_GetFileAvailability
     if type(query) ~= "function" then publish(); return end
+    local saved = readSavedAvailability()
+    if saved then
+        unavailableFiles, unavailableChunks, availabilityKey = saved.files, saved.chunks, saved.digest
+        Data.stats.unavailableRows, Data.stats.unavailableFiles = saved.rows, saved.count
+        publish()
+        recheckAvailability(myToken)
+        return
+    end
     building, ready = true, false
     Data.stats.stage, Data.stats.availability = "checking model availability", "checking"
-    local at, generation, missing, chunks, rows, files = 1, nil, {}, {}, 0, 0
-    local function fail(reason)
+    checkAvailability(myToken, false, function(result)
+        applyAvailability(result)
+        Data.stats.availability = "checked"
+        publish()
+    end, function(reason)
         building, ready, degraded = false, false, true
         clearBatch()
         Data.stats.availability = reason
         EditMode.Cat.Fire("DATA_ERROR", "The Catalogue couldn't finish loading. Close it and open it again.")
-    end
-    local function step()
-        if myToken ~= token then return end
-        local Work = EditMode.Cat.Work
-        local deadline = Work and Work.Deadline()
-        local maximum = math.min(at + budget(PERSIST_BG, PERSIST_FG) - 1, count)
-        repeat
-            local last = math.min(at + 127, maximum)
-            if not Data.PrepareReadBatch(at, last - at + 1, false) then
-                fail("cached object read failed"); return
-            end
-            local ids = {}
-            for i = at, last do
-                local fid = storedRow(i)
-                ids[#ids + 1] = fid or 0
-            end
-            local ok, available, revision = pcall(query, ids, #ids)
-            if not ok or type(available) ~= "table" or type(revision) ~= "string" or revision == "" then
-                fail("native availability unavailable"); return
-            end
-            if generation and generation ~= revision then fail("file registration changed"); return end
-            generation = revision
-            for j = 1, #ids do
-                if type(available[j]) ~= "boolean" then fail("invalid availability batch"); return end
-                local fid = ids[j]
-                if not available[j] then
-                    rows = rows + 1
-                    if not missing[fid] then
-                        missing[fid], files = true, files + 1
-                        local chunk = chunks[#chunks]
-                        if not chunk or #chunk >= 128 then chunk = {}; chunks[#chunks + 1] = chunk end
-                        chunk[#chunk + 1] = fid
-                    end
-                end
-            end
-            at = last + 1
-        until at > maximum or (Work and Work.Expired(deadline))
-        EditMode.Cat.Fire("DATA_PROGRESS", at - 1, count)
-        if at <= count then schedule(step); return end
-        unavailableFiles, unavailableChunks = missing, chunks
-        -- Results the DLL remembers across /reload are keyed by this.
-        availabilityKey = "availability-v1:" .. tostring(generation)
-        Data.stats.unavailableRows, Data.stats.unavailableFiles = rows, files
-        Data.stats.availability = "checked"
-        publish()
-    end
-    schedule(step)
+    end)
 end
 
 local function resetArrays()
