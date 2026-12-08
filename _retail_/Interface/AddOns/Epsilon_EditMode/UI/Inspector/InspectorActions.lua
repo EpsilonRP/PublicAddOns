@@ -460,7 +460,7 @@ function A.AddToSelection(records,c,callback,options)
     local size=runtime.SelectionMany and runtime.Has(32768) and 2048 or 1
     A.selection={batches=chunks(list,size),size=size,kept=kept,joined={},context=context,world=s.world,
         replace=replace,partial=partial,valid=options.valid,callback=callback or report,
-        added=0,unloaded=unloaded,deadline=now()+10}
+        added=0,unloaded=unloaded,deadline=now()+10,queued=options.queued or nil}
     A.PumpSelection()
     return true
 end
@@ -592,10 +592,12 @@ local function groupRecords(group,room,callback)
     end)
 end
 -- Whether the selection may change on its own now: not while the player carries or places an
--- object, nor while another selection or group step is under way.
-local function selectionFree()
+-- object, nor while another selection or group step is under way. queued: a Shift+Alt-click's
+-- group waits its turn (A.groupAdds), so an earlier click's group still joining doesn't hold it.
+local function selectionFree(queued)
     local state=E.DockState.Snapshot()
-    return not (state.carrying or state.placing or A.selection or A.adoption or E.GroupEditing.request
+    local step=A.selection and not (queued and A.selection.queued)
+    return not (state.carrying or state.placing or step or A.adoption or E.GroupEditing.request
         or (E.DockInspector and E.DockInspector.groupRequest) or (E.Clipboard and E.Clipboard.paste)
         or (E.HasPendingAdoption and E.HasPendingAdoption()))
 end
@@ -644,19 +646,27 @@ local function shapeKeyHeld()
     end
     return false
 end
+-- The runtime's foreground, as it published it. It publishes its count in the same step, but the
+-- session takes the foreground on its own poll, which can come after this file's update in a
+-- frame: read off the session, the count before a click could already be the click's own, and the
+-- click's group then joined only at the next click.
+local function publishedForeground(s)
+    return tonumber(EPSILON_EDIT_MODE_FOREGROUNDGEN) or s.foreground or 0
+end
 -- How many objects are selected: the published roster, or the foreground object alone.
 local function selectedCount(s)
     local count=tonumber(EPSILON_EDIT_MODE_MULTICOUNT) or 0
-    if count<1 then count=(s.foreground or 0)~=0 and 1 or 0 end
+    if count<1 then count=publishedForeground(s)~=0 and 1 or 0 end
     return count
 end
--- The click mode an Alt-click acts in now ("select" or "grab"), or nil.
-local function altClickMode()
+-- The click mode an Alt-click acts in now ("select" or "grab"), or nil. queued: a Shift+Alt-click
+-- (selectionFree).
+local function altClickMode(queued)
     local runtime=E.LayoutsRuntime
     local behavior=runtime and runtime.Behavior and runtime.Behavior()
     if behavior~="select" and not (behavior=="grab" and EPSILON_EDIT_MODE_GRABGROUPCLICK==1) then return end
     if E.IsEditMode and not E.IsEditMode() then return end
-    return selectionFree() and behavior or nil
+    return selectionFree(queued and behavior=="select") and behavior or nil
 end
 -- Shift with the Alt-click: the runtime added the clicked object, and once its details are read its
 -- group joins the selection (A.AddClickedGroup). Only the clicked object's details are waited for,
@@ -699,9 +709,11 @@ function A.WatchSelection()
     local time=now()
     if IsShiftKeyDown and IsShiftKeyDown() then watch.shiftAt=time end
     if groupClickHeld() then watch.altAt=time end
-    local foreground=s.foreground or 0
-    if foreground~=watch.foreground then
-        watch.foreground=foreground
+    -- The click is seen as the runtime publishes it, beside the count it published with it
+    -- (publishedForeground); the session's foreground follows on its own poll.
+    local published=publishedForeground(s)
+    if published~=watch.published then
+        watch.published=published
         watch.shifted=watch.shiftAt~=nil and watch.shiftAt>=time-A.ShiftWindow
         watch.alted=watch.altAt~=nil and watch.altAt>=time-A.ShiftWindow and not shapeKeyHeld()
         -- The count before this click: a Shift-click on a selected object takes it out, and the
@@ -709,6 +721,8 @@ function A.WatchSelection()
         watch.before=watch.count or 0
     end
     watch.count=selectedCount(s)
+    local foreground=s.foreground or 0
+    if foreground~=published then return end
     local t=foreground~=0 and s.targets[foreground] or nil
     -- A new generation's target can follow it by a poll; the group is remembered meanwhile.
     if foreground~=0 and not t then return end
@@ -721,7 +735,7 @@ function A.WatchSelection()
     -- drops them.
     A.altClick=nil
     if not (watch.shifted or A.selection) then A.groupAdds=nil end
-    local mode=t and not isGroup and watch.alted and altClickMode()
+    local mode=t and not isGroup and watch.alted and altClickMode(watch.shifted)
     if mode=="grab" then
         A.altClick={target=t,deadline=time+A.WaitLimit,grab=true}
     elseif mode and watch.shifted then
@@ -1583,7 +1597,7 @@ function A.AddClickedGroup(id,t)
         end
         A.AddToSelection(snapshot.records,keep,function(ok,result)
             if not ok and not result.changed then warn(result.reason) end
-        end)
+        end,{queued=true})
     end)
     return true
 end
