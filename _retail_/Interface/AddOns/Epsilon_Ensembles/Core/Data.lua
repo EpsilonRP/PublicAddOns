@@ -467,10 +467,150 @@ end
 local BODY_GROUP = -1
 
 --------------------------------------------------------------------------
+-- Character geoset ids from here up are barber shop models (collection
+-- pieces): the DLL's CHARACTER_COLLECTION_ID_BASE plus the
+-- ChrCustomizationSkinnedModel row id. The game wears one choice per
+-- customization option, so of the barber shop pieces of one option only
+-- one shows at a time, however many the ensemble turns on.
+--------------------------------------------------------------------------
+local COLLECTION_ID_BASE = 50000
+
+-- What a group's header adds for that: "Only One" when two or more of its
+-- barber shop pieces belong to one option and no other option has pieces
+-- in it, "One Each" when they belong to several options (one per option),
+-- nil otherwise or without the DB2 labels (which name each piece's option).
+-- Like the header's name, pieces players can pick decide it when the group
+-- has any; NPC-only pieces otherwise.
+local function characterGeosetGroupLimit(geosets, labels)
+    if not labels then
+        return nil
+    end
+    local pieces, anyPlayer = {}, false
+    for _, geo in ipairs(geosets) do
+        if geo.id >= COLLECTION_ID_BASE then
+            local uses = labels.geosets and labels.geosets[geo.id]
+            local use = uses and uses[1] or {}
+            pieces[#pieces + 1] = use
+            if not use.npcOnly then
+                anyPlayer = true
+            end
+        end
+    end
+    local perOption, options, limited = {}, 0, false
+    for _, use in ipairs(pieces) do
+        if not (anyPlayer and use.npcOnly) then
+            local optionId = use.optionId or 0
+            if not perOption[optionId] then
+                perOption[optionId] = 0
+                options = options + 1
+            end
+            perOption[optionId] = perOption[optionId] + 1
+            if perOption[optionId] > 1 then
+                limited = true
+            end
+        end
+    end
+    if not limited then
+        return nil
+    end
+    return options == 1 and "Only One" or "One Each"
+end
+
+--------------------------------------------------------------------------
+-- Which barber shop piece of an option an ensemble wears. Turning a piece
+-- on swaps the character's choice of the piece's customization option for
+-- the choice the DLL picks for it (a player choice first, then the lowest
+-- choice id), and of the pieces that are on, the one listed last wins.
+-- These need the DB2 labels; without them they change nothing.
+--------------------------------------------------------------------------
+local function barberPieceChoice(geosetId, labels)
+    if geosetId < COLLECTION_ID_BASE then
+        return nil
+    end
+    local uses = labels and labels.geosets and labels.geosets[geosetId]
+    local best
+    for _, use in ipairs(uses or {}) do
+        if not best then
+            best = use
+        elseif (not best.npcOnly) == (not use.npcOnly) then
+            if use.choiceId < best.choiceId then
+                best = use
+            end
+        elseif best.npcOnly then
+            best = use
+        end
+    end
+    return best
+end
+
+---@return number|nil  the customization option a barber shop piece swaps
+function Data.GetBarberPieceOption(geosetId, labels)
+    local use = barberPieceChoice(geosetId, labels)
+    return use and use.optionId
+end
+
+---@param overrides table  ensemble.data.characterGeosets
+---@return table|nil  per option id: { geosetId, choiceId } of the piece worn
+function Data.GetWornBarberChoices(overrides, labels)
+    if not (labels and labels.geosets) then
+        return nil
+    end
+    local worn = {}
+    for _, ov in ipairs(overrides or {}) do
+        if ov.active then
+            local use = barberPieceChoice(ov.id, labels)
+            if use then
+                worn[use.optionId] = { geosetId = ov.id, choiceId = use.choiceId }
+            end
+        end
+    end
+    return worn
+end
+
+-- Whether a barber shop piece's row shows as on. Once the ensemble wears a
+-- piece of the option, only the pieces of the choice it wears are on (one
+-- choice can show more than one piece); a piece the ensemble turns off
+-- stays off. Every other row keeps the state it has.
+function Data.IsBarberPieceShown(geosetId, active, overridden, worn, labels)
+    if not worn or geosetId < COLLECTION_ID_BASE or (overridden and not active) then
+        return active
+    end
+    local use = barberPieceChoice(geosetId, labels)
+    local wornChoice = use and worn[use.optionId]
+    if not wornChoice then
+        return active
+    end
+    for _, other in ipairs(labels.geosets[geosetId]) do
+        if other.optionId == use.optionId and other.choiceId == wornChoice.choiceId then
+            return true
+        end
+    end
+    return false
+end
+
+-- The ensemble's other pieces of the same option that are on: they come
+-- off when a piece is picked, so the pick is the one worn.
+function Data.GetOtherBarberPiecesOn(overrides, geosetId, labels)
+    local optionId = Data.GetBarberPieceOption(geosetId, labels)
+    local others = {}
+    if not optionId then
+        return others
+    end
+    for _, ov in ipairs(overrides or {}) do
+        if ov.id ~= geosetId and ov.active and Data.GetBarberPieceOption(ov.id, labels) == optionId then
+            others[#others + 1] = ov.id
+        end
+    end
+    return others
+end
+
+--------------------------------------------------------------------------
 -- Build a nested geoset group structure for character geosets, suitable
 -- for a tree data provider. Geosets are grouped by type = floor(id / 100)
 -- (a collection piece by the group it sits in, when labels are given).
 -- Each group is a header; each geoset carries its submeshes as children.
+-- A group whose barber shop pieces show one at a time lists them under a
+-- header of their own, "<name> (Only One)", after its plain geosets.
 -- @param characterGeosets table  merged catalog (Ensemble.MergeCharacterGeosets)
 -- @param labels table|nil  Ensemble.GetCharacterGeosetLabels(); nil = the
 --   fixed type names
@@ -513,8 +653,29 @@ function Data.BuildCharacterGeosetGroups(characterGeosets, labels)
         labelCount[label] = (labelCount[label] or 0) + 1
     end
 
-    local result = {}
+    -- Plain geosets layer; barber shop pieces of one option show one at a
+    -- time. A group with both lists the pieces under a header of their own
+    -- (same name plus the limit) right after the plain ones, so the plain
+    -- ones' header does not claim the limit.
+    local sections = {}
     for _, typeId in ipairs(order) do
+        local limit = characterGeosetGroupLimit(groups[typeId], labels)
+        local plain, pieces = {}, {}
+        for _, geo in ipairs(groups[typeId]) do
+            local list = (limit and geo.id >= COLLECTION_ID_BASE) and pieces or plain
+            list[#list + 1] = geo
+        end
+        if #plain > 0 then
+            sections[#sections + 1] = { typeId = typeId, geosets = plain }
+        end
+        if #pieces > 0 then
+            sections[#sections + 1] = { typeId = typeId, geosets = pieces, limit = limit }
+        end
+    end
+
+    local result = {}
+    for _, section in ipairs(sections) do
+        local typeId = section.typeId
         -- Same string the header shows; carried on every child so rows can
         -- always render "Type — id", even for type ids beyond the known
         -- names table (bare numbers otherwise, user report).
@@ -523,8 +684,11 @@ function Data.BuildCharacterGeosetGroups(characterGeosets, labels)
         if labelCount[typeLabel] > 1 and typeId ~= BODY_GROUP then
             headerLabel = ("%s - Group %d"):format(typeLabel, typeId)
         end
+        if section.limit then
+            headerLabel = ("%s (%s)"):format(headerLabel, section.limit)
+        end
         local geosets = {}
-        for _, geo in ipairs(groups[typeId]) do
+        for _, geo in ipairs(section.geosets) do
             local subs = {}
             for _, sub in ipairs(geo.submeshes or {}) do
                 subs[#subs + 1] = {
@@ -555,7 +719,9 @@ function Data.BuildCharacterGeosetGroups(characterGeosets, labels)
             typeId  = typeId,
             -- Name only, no raw type number (UIUXSuggestions.md), unless
             -- another header would read the same; the raw id stays
-            -- available for tooltips.
+            -- available for tooltips. "(Only One)" / "(One Each)" on the
+            -- header of a group's barber shop pieces when they show one at
+            -- a time.
             label   = headerLabel,
             geosets = geosets,
         }

@@ -263,6 +263,20 @@ local function characterOwnState(geosetId, submeshId)
 	return shown
 end
 
+-- A barber shop piece's row shows what the game wears: of the pieces of
+-- one option this ensemble turns on, only the worn one is on
+-- (Data.IsBarberPieceShown). notWorn marks a piece this ensemble turns on
+-- that is not the one worn.
+local function showWornBarberPiece(row, worn)
+	if row.kind ~= "geoset" or row.geosetId < CHARACTER_COLLECTION_ID_BASE then
+		return
+	end
+	local labels = createWindow and createWindow.charGeosetLabels
+	local shown = Data.IsBarberPieceShown(row.geosetId, row.active, row.overridden, worn, labels)
+	row.notWorn = (row.overridden and row.active and not shown) or nil
+	row.active = shown
+end
+
 -- What a click on a character geoset row does. "back": a barber shop model
 -- this ensemble puts on goes back to the character's own. "toggle": hide or
 -- show it.
@@ -291,7 +305,9 @@ end
 -- Character geoset rows: who decides the row (the character or this
 -- ensemble), what a click does, and what the reset arrow goes back to.
 local function addCharGeosetStateLines(entry)
-	if entry.overridden then
+	if entry.notWorn then
+		GameTooltip:AddLine("Turned on by this ensemble, but another piece of this option is worn. Only one per option shows.", 1, 1, 1, true)
+	elseif entry.overridden then
 		GameTooltip:AddLine(("Set by this ensemble: %s."):format(shownWord(entry.active)), 1, 1, 1, true)
 	else
 		GameTooltip:AddLine(("From the character: %s."):format(shownWord(entry.active)), 1, 1, 1, true)
@@ -1259,6 +1275,8 @@ local function syncCharGeosetRows(ens, geosetId)
 		else
 			geo.active = characterOwnState(geosetId)
 		end
+		showWornBarberPiece(geo, Data.GetWornBarberChoices(ens.data.characterGeosets,
+			createWindow and createWindow.charGeosetLabels))
 		for _, sub in ipairs(geo.submeshes or {}) do
 			local storedSub
 			for _, ovSub in ipairs(stored and stored.submeshes or {}) do
@@ -1283,6 +1301,51 @@ local function syncCharGeosetRows(ens, geosetId)
 				applyCharGeosetRow(frame, entry)
 			end
 		end)
+	end
+end
+
+-- A change to a barber shop piece can change what the other pieces of its
+-- option show (only the worn one is on): bring all of them in line.
+local function syncCharGeosetOption(ens, geosetId)
+	local labels = createWindow and createWindow.charGeosetLabels
+	local optionId = Data.GetBarberPieceOption(geosetId, labels)
+	if not optionId then
+		syncCharGeosetRows(ens, geosetId)
+		return
+	end
+	for id in pairs(charGeosetRowsById) do
+		if id == geosetId or Data.GetBarberPieceOption(id, labels) == optionId then
+			syncCharGeosetRows(ens, id)
+		end
+	end
+end
+
+-- Wear a barber shop piece: it is on in the ensemble, and the ensemble's
+-- other pieces of its option are not (cleared, or turned off on a DLL that
+-- cannot clear a row), so the game wears this one.
+local function wearBarberPiece(ens, geosetId, actor)
+	local function storedOn()
+		for _, ov in ipairs(ens.data.characterGeosets or {}) do
+			if ov.id == geosetId then
+				return ov.active
+			end
+		end
+		return false
+	end
+	-- A new row is seeded from the character, so it can take two toggles.
+	for _ = 1, 2 do
+		if storedOn() then
+			break
+		end
+		ens:ToggleCharacterGeoset(geosetId, actor)
+	end
+	local labels = createWindow and createWindow.charGeosetLabels
+	for _, id in ipairs(Data.GetOtherBarberPiecesOn(ens.data.characterGeosets, geosetId, labels)) do
+		if Ensemble.CanClearCharacterGeoset and Ensemble.CanClearCharacterGeoset() then
+			ens:ClearCharacterGeoset(id)
+		else
+			ens:ToggleCharacterGeoset(id, actor)
+		end
 	end
 end
 
@@ -1316,7 +1379,7 @@ resetCharGeosetRow = function(button)
 		end
 	end
 	GameTooltip_Hide()
-	syncCharGeosetRows(ens, entry.geosetId)
+	syncCharGeosetOption(ens, entry.geosetId)
 	refreshCharGeosetTooltip(button)
 	EpsilonEnsembles:EquipPreview(ens)
 end
@@ -1396,6 +1459,16 @@ local function charGeosetEntryInitializer(button, data, node)
 					return
 				end
 				local actor = EpsilonEnsembles:GetPreviewActor()
+				-- A barber shop piece that is not on: wear it. The game wears
+				-- one choice per option, so the last pick is the one on.
+				if entry.kind == "geoset" and not entry.active
+					and Data.GetBarberPieceOption(entry.geosetId, createWindow and createWindow.charGeosetLabels) then
+					wearBarberPiece(ens, entry.geosetId, actor)
+					syncCharGeosetOption(ens, entry.geosetId)
+					refreshCharGeosetTooltip(self)
+					EpsilonEnsembles:EquipPreview(ens)
+					return
+				end
 				local function toggle()
 					if entry.kind == "geoset" then
 						ens:ToggleCharacterGeoset(entry.geosetId, actor)
@@ -1429,8 +1502,9 @@ local function charGeosetEntryInitializer(button, data, node)
 					toggle()
 				end
 				-- Show what the ensemble holds, not a local guess, on this row and
-				-- the rest of its geoset (a submesh click stores the geoset too).
-				syncCharGeosetRows(ens, entry.geosetId)
+				-- the rest of its geoset (a submesh click stores the geoset too),
+				-- and on the other pieces of a barber shop piece's option.
+				syncCharGeosetOption(ens, entry.geosetId)
 				refreshCharGeosetTooltip(self)
 			else
 				if entry.kind == "geoset" then
@@ -1920,12 +1994,14 @@ function EpsilonEnsembles:RefreshCreateCharacterGeosets(ensemble, catalog)
 	local overrides = ensemble and ensemble.data.characterGeosets or {}
 	local merged = Ensemble.MergeCharacterGeosets(catalog, overrides)
 	local groups = Data.BuildCharacterGeosetGroups(merged, createWindow and createWindow.charGeosetLabels)
+	local worn = Data.GetWornBarberChoices(overrides, createWindow and createWindow.charGeosetLabels)
 	for _, group in ipairs(groups) do
 		group.context = "character"
 		local headerNode = charGeosetDataProvider:Insert(group)
 		headerNode:SetCollapsed(true) -- collapsed by default
 		for _, geo in ipairs(group.geosets) do
 			geo.context = "character"
+			showWornBarberPiece(geo, worn)
 			charGeosetRowsById[geo.geosetId] = geo
 			local geoNode = headerNode:Insert(geo)
 			geoNode:SetCollapsed(true) -- collapsed by default
