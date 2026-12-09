@@ -154,6 +154,10 @@ function H.Items(state)
         end
     else
         add(left,"Select Object");add(SHIFT_CLICK,"Add / Remove")
+        -- The Select group click key (Alt unless changed) selects the clicked object's group
+        -- (InspectorActions.WatchSelection). It is shown with nothing selected; the compact line has
+        -- no row left for it.
+        if count==0 and p.hintStyle~="compact" then key("selectGroupClick","Select Group",PLUS_CLICK) end
     end
     if count==0 then
         if roomy or shape~=1 then key("boxSelect","Box Select (hold)") end
@@ -321,6 +325,7 @@ local TIPS={
     ["Select Object"]="Selects the object you click.",
     ["Add / Remove"]="Adds the object you click, or takes it out of the selection.",
     ["Add / Remove|drag"]="Shift adds to the selection. Alt takes away from it.",
+    ["Select Group"]="Selects the whole group of the object you click.",
     ["Select at Cursor"]="Selects what is under the pointer.",
     ["Draw a Box"]="Selects everything in the box.",
     ["Draw a Lasso"]="Selects everything you draw around.",
@@ -627,9 +632,11 @@ function H.Refresh(state)
             local px,py=E.LayoutFrames.SavedPoint(cornerSaved,sw,sh)
             x,y=E.LayoutFrames.FromPoint(px,py,w,h,cornerSaved.point)
         else
+            -- Unmoved hints keep their own spot at the right edge, under the inspector's default place.
+            -- Dragging the inspector never moves them.
             local inspector=E.LayoutFrames.frames.inspector;local ih=inspector and inspector.frame:GetHeight() or 458
             local ix,iy=E.LayoutFrames.InspectorPosition(inspector and inspector.frame:GetWidth() or 300,ih)
-            if inspector and prefs.positions.inspector then ix,iy=inspector.x or ix,inspector.y or iy end
+            local dock=E.db and E.db.dock1;local moved=prefs.positions.inspector or (dock and dock.inspectorPos)
             x,y=sw-w-24,iy-h-24;local _,bottom=E.LayoutFrames.Insets();local floor=bottom+8
             for _,id in ipairs({"bar","hotbar"}) do
                 local other=E.LayoutFrames.frames[id]
@@ -638,7 +645,10 @@ function H.Refresh(state)
                     floor=math.max(floor,other.y+other.frame:GetHeight()+8)
                 end
             end
-            if y<floor then
+            -- Out of room above the bar: with the inspector dragged away the hints just rise, and only
+            -- an inspector still at its default place is stepped around.
+            if y<floor and moved then y=floor
+            elseif y<floor then
                 local tint=EpsilonEditModeTintPanel
                 x=ix-12-w-(tint and tint:IsShown() and 280 or 0);y=math.max(iy,floor)
             end

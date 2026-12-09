@@ -375,6 +375,30 @@ local function ExactPose(record)
     return TransformPose(record)
 end
 
+-- The point a typed scale keeps in place: the one the Scale gizmo scales about (a vertex picked
+-- with V, Box center or Mesh bottom), in world space, as the runtime publishes it for this
+-- selection. Nil when the gizmo would scale about the origin too: the Pivot is Origin, or its point
+-- is not there (a Vertex pivot not picked yet, bounds still loading). "pending" while the point is
+-- published for another selection or roster, which the next frame settles.
+local function ScalePivot(target)
+    if (tonumber(_G[PREFIX.."LITEPIVOTPOINT"]) or 0) == 0 then return end
+    if tonumber(_G[PREFIX.."LITEPIVOTVALID"]) ~= 1 then return end
+    local snapping = EditMode.LayoutsSnapping
+    if not (snapping and snapping.ReadPivot) then return end
+    return snapping.ReadPivot(target) or "pending"
+end
+
+-- Sets pose's scale and moves its origin so the pivot (a world point) stays where it is. The
+-- rotation does not change, so for an even scale T' = W + k(T - W), with k the new scale over the
+-- old, is W - R S' L without needing L or R.
+local function ScaleAbout(pose, scale, pivot)
+    local ratio = scale / pose.scale
+    pose.x = pivot.x + (pose.x - pivot.x) * ratio
+    pose.y = pivot.y + (pose.y - pivot.y) * ratio
+    pose.z = pivot.z + (pose.z - pivot.z) * ratio
+    pose.scale = scale
+end
+
 local transformDisplay, lastTransformPose
 
 local function SameTransformTarget(a, b)
@@ -463,7 +487,11 @@ local function SetTransform(kind, index, text, owner)
     local selected = Actions and Actions.Target()
     if not selected or (owner and not SameTransformTarget(selected, owner)) then return false end
     local key = kind == "scale" and "scale" or (kind == "rotation" and "r" or "")..axis:lower()
-    local display = StageTransform(selected, function(pose) pose[key] = value end)
+    -- A typed scale keeps the gizmo's pivot where it is, as the Scale gizmo does.
+    local shown = kind == "scale" and ScalePivot(selected)
+    local display = StageTransform(selected, function(pose)
+        if type(shown) == "table" then ScaleAbout(pose, value, shown) else pose[key] = value end
+    end)
     local accepted = Actions.Run(function()
         local target, record = Selected(true)
         if not target then return "pending" end
@@ -474,7 +502,11 @@ local function SetTransform(kind, index, text, owner)
         if not pose then return "pending" end
         local tool = kind == "position" and 1 or kind == "rotation" and 2 or 3
         if pose[key] == value then return FinishTransformAction(display, true) end
-        pose[key] = value
+        -- Read the pivot now: an edit this one waited for can have moved it. Tool 4 sends the
+        -- position with the scale, in one edit and one undo step.
+        local pivot = kind == "scale" and ScalePivot(target)
+        if pivot == "pending" then return "pending" end
+        if pivot then ScaleAbout(pose, value, pivot); tool = 4 else pose[key] = value end
         return FinishTransformAction(display, AdmitTransform(target, tool, pose), pose)
     end, true)
     if not accepted and transformDisplay == display then transformDisplay = nil end
@@ -514,8 +546,11 @@ local function ResetTransform(kind, index, owner)
     if index and (kind == "scale" or not axes[index]) then return false end
     local selected = Actions and Actions.Target()
     if not selected or (owner and not SameTransformTarget(selected, owner)) then return false end
+    -- Reset to 1 keeps the pivot where it is too, as a typed scale does.
+    local shown = kind == "scale" and ScalePivot(selected)
     local display = StageTransform(selected, function(pose)
-        if kind == "scale" then pose.scale = 1
+        if kind == "scale" then
+            if type(shown) == "table" then ScaleAbout(pose, 1, shown) else pose.scale = 1 end
         else
             for i, axis in ipairs(axes) do
                 if not index or index == i then
@@ -535,7 +570,9 @@ local function ResetTransform(kind, index, owner)
         local tool, changed = kind == "position" and 1 or kind == "rotation" and 2 or 3, false
         if kind == "scale" then
             changed = pose.scale ~= 1
-            pose.scale = 1
+            local pivot = changed and ScalePivot(target)
+            if pivot == "pending" then return "pending" end
+            if pivot then ScaleAbout(pose, 1, pivot); tool = 4 else pose.scale = 1 end
         else
             for i, axis in ipairs(axes) do
                 if not index or index == i then
