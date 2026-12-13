@@ -11,6 +11,7 @@
         hidden="true"
         movable="true"
         enableMouse="true"
+        toplevel="true"
         mixin="EpsilonEnsemblesMainFrameMixin"
     >
         <Anchors>
@@ -198,8 +199,8 @@
                         </Anchors>
                     </Frame>
 
-                    <!-- Create button: left-click = create/resume, right-click
-                         = import (hinted by the OnEnter tooltip). -->
+                    <!-- Create button: left-click = create/resume. Right-click still
+                         imports, like the Import button beside it. -->
                     <Button
                         name="$parentCreateButton"
                         parentKey="createButton"
@@ -207,17 +208,36 @@
                         text="New Ensemble"
                         mixin="EpsilonEnsemblesMainFrameMixin"
                     >
-                        <!-- Sized to the entry column: the list's right-most
-                             30px hold the scrollbar, which the button (drawn
-                             over the list's bottom strip) must not cover. -->
-                        <Size x="232" y="28" />
+                        <!-- Left half of the entry column (the list's
+                             right-most 30px hold the scrollbar, which the
+                             buttons must not cover); width set in OnLoad. -->
+                        <Size x="116" y="28" />
                         <Anchors>
-                            <Anchor point="BOTTOM" relativeKey="$parent.ensemblesScroll" relativePoint="BOTTOM" x="-6" y="5"/>
+                            <Anchor point="BOTTOMLEFT" relativeKey="$parent.ensemblesScroll" relativePoint="BOTTOMLEFT" x="12" y="5"/>
                         </Anchors>
                         <Scripts>
                             <OnClick method="OnCreateNewClick" />
-                            <OnEnter method="OnCreateButtonEnter" />
-                            <OnLeave method="OnCreateButtonLeave" />
+                        </Scripts>
+                    </Button>
+
+                    <!-- Import: opens the paste box for a shared ensemble
+                         code. Right half of the entry column, beside New
+                         Ensemble; width set in OnLoad. -->
+                    <Button
+                        name="$parentImportButton"
+                        parentKey="importButton"
+                        inherits="EpsilonEnsembles_ButtonTemplate"
+                        text="Import"
+                        mixin="EpsilonEnsemblesMainFrameMixin"
+                    >
+                        <Size x="116" y="28" />
+                        <Anchors>
+                            <Anchor point="BOTTOMRIGHT" relativeKey="$parent.ensemblesScroll" relativePoint="BOTTOMRIGHT" x="-30" y="5"/>
+                        </Anchors>
+                        <Scripts>
+                            <OnClick method="OnImportClick" />
+                            <OnEnter method="OnImportButtonEnter" />
+                            <OnLeave method="OnImportButtonLeave" />
                         </Scripts>
                     </Button>
 

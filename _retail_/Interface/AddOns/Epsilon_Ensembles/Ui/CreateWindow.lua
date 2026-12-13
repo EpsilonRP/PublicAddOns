@@ -232,9 +232,47 @@ local function showParticleSwitch(comp)
 	return Data.ShowParticleSwitch(comp, particleSwitchAvailable(), modelParticlesKnowable(), modelHasParticles(comp))
 end
 
--- Whether the piece's geosets or its particle answer are still on their way (Data.GeosetListAwaited).
+--------------------------------------------------------------------------
+-- The light switch, the same way: one more toggle, "Lights", below
+-- "Particles", which turns the lights of the piece's own model off and on,
+-- such as the glow a wand throws around it (see Data.LIGHTS_GEOSET_ID).
+-- Needs C_Ensemble.SetLights, and the row is left off a piece whose model
+-- has no lights once the DLL can tell (C_Ensemble.GetModelLightCount).
+--------------------------------------------------------------------------
+-- One table, not six locals: this file's main chunk is close to Lua's
+-- limit of 200 locals.
+local lightSwitch = {
+	LABEL = "Lights",
+	TOOLTIP = "Turns the lights of this piece, such as the glow around a wand or a lantern, on or off.",
+}
+
+function lightSwitch.available()
+	return Ensemble.CanSetLights ~= nil and Ensemble.CanSetLights()
+end
+
+function lightSwitch.knowable()
+	return Ensemble.CanGetModelLights ~= nil and Ensemble.ModelHasLights ~= nil
+		and Ensemble.CanGetModelLights()
+end
+
+-- true, false, or nil while the DLL has not seen the piece's model loaded
+-- (and when it cannot tell at all).
+function lightSwitch.modelHasLights(comp)
+	if lightSwitch.knowable() then
+		return Ensemble.ModelHasLights(comp)
+	end
+	return nil
+end
+
+-- Whether the piece's list has the light switch (Data.ShowLightSwitch).
+function lightSwitch.shown(comp)
+	return Data.ShowLightSwitch(comp, lightSwitch.available(), lightSwitch.knowable(), lightSwitch.modelHasLights(comp))
+end
+
+-- Whether the piece's geosets, or its particle or light answer, are still on their way (Data.GeosetListAwaited).
 local function geosetListAwaited(comp)
-	return Data.GeosetListAwaited(comp, particleSwitchAvailable(), modelParticlesKnowable(), modelHasParticles(comp))
+	return Data.GeosetListAwaited(comp, particleSwitchAvailable(), modelParticlesKnowable(), modelHasParticles(comp),
+		lightSwitch.available(), lightSwitch.knowable(), lightSwitch.modelHasLights(comp))
 end
 
 -- Character geoset ids from here up are barber shop models (collection
@@ -335,10 +373,11 @@ end
 
 -- Geoset row tooltip: raw id + a one-sentence explanation.
 local function geosetRowTooltip(owner, entry)
-	if entry and entry.kind == "particles" then
+	if entry and (entry.kind == "particles" or entry.kind == "lights") then
+		local lights = entry.kind == "lights"
 		GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-		GameTooltip:SetText(PARTICLES_ROW_LABEL)
-		GameTooltip:AddLine(PARTICLES_ROW_TOOLTIP, nil, nil, nil, true)
+		GameTooltip:SetText(lights and lightSwitch.LABEL or PARTICLES_ROW_LABEL)
+		GameTooltip:AddLine(lights and lightSwitch.TOOLTIP or PARTICLES_ROW_TOOLTIP, nil, nil, nil, true)
 		GameTooltip:Show()
 		return
 	end
@@ -484,7 +523,7 @@ local function ensureComponentRow(button)
 				GameTooltip:AddLine(("Attach point: %s (%d)"):format(
 					AttachmentPoints.GetAttachPointName(e.component.attachmentId),
 					e.component.attachmentId), 1, 1, 1)
-				-- The particle switch sits in the geosets list and is no geoset.
+				-- The particle and light switches sit in the geosets list and are no geosets.
 				GameTooltip:AddLine(("Geosets: %d"):format(Data.CountComponentGeosets(e.component)), 1, 1, 1)
 			else
 				GameTooltip:AddLine(("Body section: %s (%d)"):format(
@@ -663,6 +702,8 @@ local function geosetEntryInitializer(button, data)
 				if entry.kind == "particles" then
 					-- A click flips what the row shows.
 					ens:SetParticles(entry.componentIndex, not entry.active)
+				elseif entry.kind == "lights" then
+					ens:SetLights(entry.componentIndex, not entry.active)
 				elseif entry.kind == "geoset" then
 					ens:ToggleGeoset(entry.componentIndex, entry.geosetIndex)
 				else
@@ -688,6 +729,8 @@ local function geosetEntryInitializer(button, data)
 	button.Text:SetJustifyH("CENTER")
 	if data.kind == "particles" then
 		button.Text:SetText(PARTICLES_ROW_LABEL)
+	elseif data.kind == "lights" then
+		button.Text:SetText(lightSwitch.LABEL)
 	elseif data.kind == "submesh" then
 		button.Text:SetText("Submesh " .. tostring(data.id))
 	else
@@ -1710,6 +1753,9 @@ function EpsilonEnsembles:RefreshComponentList(ensemble)
 			scrollBox:SetScrollPercentage(scrollPercentage, true)
 		end
 	end
+	if createWindow and createWindow.AddItemWindow then
+		createWindow.AddItemWindow:UpdateLimitMessage(ensemble)
+	end
 end
 
 --------------------------------------------------------------------------
@@ -1765,7 +1811,7 @@ end
 
 --------------------------------------------------------------------------
 -- The Toggle Geosets list already shows these rows (the same piece, and the
--- same particle, geoset and submesh rows in the same order) and only their
+-- same switch, geoset and submesh rows in the same order) and only their
 -- states can differ: the states are set on the rows that are there, and
 -- true is returned. Nothing is taken out of the list for that, so it keeps
 -- its scroll position, its row frames and the tooltip of the row under the
@@ -1800,10 +1846,11 @@ end
 
 --------------------------------------------------------------------------
 -- Looking again. A piece's geosets arrive when its model's skin has loaded,
--- and whether its model has particles is known once the DLL has seen the
--- model loaded: both can be later than the click that lists the piece. While
--- either is awaited the list is read again every GEOSET_RECHECK_INTERVAL
--- seconds, so the geosets and the particle switch come in by themselves.
+-- and whether its model has particles or lights is known once the DLL has
+-- seen the model loaded: all can be later than the click that lists the
+-- piece. While any is awaited the list is read again every
+-- GEOSET_RECHECK_INTERVAL seconds, so the geosets and the switches come in
+-- by themselves.
 --
 -- One re-check at most, for the piece that is selected. It ends when nothing
 -- is awaited any more, when the piece is no longer the selected one, when
@@ -1883,12 +1930,15 @@ function recheckGeosetList()
 end
 
 -- The piece whose rows the Toggle Geosets list shows (its place among the
--- model pieces), and whether they start with the particle switch. Nothing
--- for an empty list.
+-- model pieces), whether they start with the particle switch and whether
+-- they hold the light switch (the first row, or the second behind the
+-- particle switch). Nothing for an empty list.
 local function shownGeosetPiece()
 	local first = geosetDataProvider:Find(1)
 	if first then
-		return first.componentIndex, first.kind == "particles"
+		local particles = first.kind == "particles"
+		local lightsRow = particles and geosetDataProvider:Find(2) or first
+		return first.componentIndex, particles, (lightsRow and lightsRow.kind == "lights") and true or false
 	end
 end
 
@@ -1899,11 +1949,12 @@ end
 -- the re-query that follows a click on the piece) only updates their states
 -- and does not move the list. Any other list is built anew: another
 -- piece's from its top; the same piece's with other rows (its geosets or
--- its particle switch came in, or the switch went) with the rows that were
--- in view left where they are.
--- @param keepRows boolean|nil  true after a toggle: the particle switch is
---   neither brought in nor taken away under the pointer, whatever is known
---   about the model by now. That is left to the next look at the piece.
+-- a switch came in, or one went) with the rows that were in view left
+-- where they are.
+-- @param keepRows boolean|nil  true after a toggle: the particle and light
+--   switches are neither brought in nor taken away under the pointer,
+--   whatever is known about the model by now. That is left to the next look
+--   at the piece.
 --------------------------------------------------------------------------
 function EpsilonEnsembles:RefreshCreateGeosetList(ensemble, entry, keepRows)
 	-- Texture components have no geosets.
@@ -1914,19 +1965,20 @@ function EpsilonEnsembles:RefreshCreateGeosetList(ensemble, entry, keepRows)
 		return
 	end
 	-- The list starts with the piece's particle switch when the DLL has one
-	-- and the piece's model has particles (see showParticleSwitch).
-	local shownIndex, shownSwitch = shownGeosetPiece()
+	-- and the piece's model has particles (see showParticleSwitch), then its
+	-- light switch by the same rule (see lightSwitch.shown).
+	local shownIndex, shownParticles, shownLights = shownGeosetPiece()
 	local samePiece = shownIndex == entry.componentIndex
-	local withSwitch
+	local withParticles, withLights
 	if keepRows and samePiece then
 		-- A re-check that is under way goes on: it is what brings the
 		-- rows up to date once the pointer has left.
-		withSwitch = shownSwitch
+		withParticles, withLights = shownParticles, shownLights
 	else
-		withSwitch = showParticleSwitch(comp)
+		withParticles, withLights = showParticleSwitch(comp), lightSwitch.shown(comp)
 		watchGeosetList(entry.componentIndex, comp)
 	end
-	local entries = Data.BuildGeosetEntries(comp, entry.componentIndex, withSwitch)
+	local entries = Data.BuildGeosetEntries(comp, entry.componentIndex, withParticles, withLights)
 	for _, e in ipairs(entries) do
 		e.context = "component"
 	end
@@ -1934,7 +1986,7 @@ function EpsilonEnsembles:RefreshCreateGeosetList(ensemble, entry, keepRows)
 		return
 	end
 	-- Other rows for the piece that is listed: where the list is scrolled
-	-- to is kept across the rebuild. The switch is the first row, so what
+	-- to is kept across the rebuild. The switches are the first rows, so what
 	-- the list grows or shrinks by lies above the rows in view, and the
 	-- offset moves by as much. A list at its top stays at its top and shows
 	-- what came in.
@@ -2156,6 +2208,11 @@ local function ShowSaveStatus(msg)
 		status.holdTimer = nil
 		status.fade:Play()
 	end)
+end
+
+--- The same status line for the other files (the import).
+function EpsilonEnsembles:ShowEditorStatus(msg)
+	ShowSaveStatus(msg)
 end
 
 -- ===========================================================================
@@ -2520,14 +2577,21 @@ function EpsilonEnsemblesCreateWindowMixin:OnLoad()
 	end)
 	self.Page1.InventoryTypeButton:SetScript("OnLeave", GameTooltip_Hide)
 
-	-- Inline save status: red text directly above the Save button,
-	-- shown by ShowSaveStatus (validation + save errors).
+	-- Inline save status: red text shown by ShowSaveStatus (validation +
+	-- save errors). One line, centred in the strip between the tables and
+	-- the bottom buttons and ending at Save Ensemble's right edge, so it
+	-- stays inside the window. Kept above the table borders, which would
+	-- otherwise cover it if a larger font ever reached them.
 	local status = CreateFrame("Frame", nil, self)
-	status:SetSize(280, 20)
 	status:SetScale(EDITOR_SCALE)
-	status:SetPoint("BOTTOM", self.SaveButton, "TOP", 0, 6)
+	status:SetPoint("TOPLEFT", self.Page1.ComponentBox, "BOTTOMLEFT")
+	status:SetPoint("BOTTOMRIGHT", self.SaveButton, "TOPRIGHT")
+	status:SetFrameLevel(self.Page1.ComponentBox.NineSlice:GetFrameLevel() + 1)
 	status.text = status:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	status.text:SetPoint("CENTER")
+	status.text:SetPoint("LEFT")
+	status.text:SetPoint("RIGHT")
+	status.text:SetJustifyH("RIGHT")
+	status.text:SetWordWrap(false)
 	status.text:SetTextColor(1, 0.35, 0.35)
 	status.fade = status:CreateAnimationGroup()
 	status.fade:SetToFinalAlpha(true)

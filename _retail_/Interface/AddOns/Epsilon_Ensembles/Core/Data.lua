@@ -304,6 +304,57 @@ function Data.ComponentHasParticlesEntry(component)
 end
 
 --------------------------------------------------------------------------
+-- The light switch of a model component, the same way: an entry with the
+-- reserved LIGHTS_GEOSET_ID (ENSEMBLE_GEOSET_ID_LIGHTS in the DLL) whose
+-- `active` says whether the lights of the piece's own model shine, such as
+-- the glow a wand throws around it. A component without the entry has them
+-- on. It is no geoset either.
+--------------------------------------------------------------------------
+Data.LIGHTS_GEOSET_ID = 32766
+
+---@param id number|nil  the id of an entry in a model component's geosets list
+---@return boolean  true for a switch entry (particles or lights), which is no geoset
+function Data.IsSwitchId(id)
+    return id == Data.PARTICLES_GEOSET_ID or id == Data.LIGHTS_GEOSET_ID
+end
+
+---@param component table|nil  a modelComponent
+---@return boolean  false only when the component carries the light entry switched off
+function Data.ComponentLightsEnabled(component)
+    for _, geo in ipairs(component and component.geosets or {}) do
+        if geo.id == Data.LIGHTS_GEOSET_ID then
+            return geo.active and true or false
+        end
+    end
+    return true
+end
+
+---@param component table|nil  a modelComponent
+---@return boolean  true when the component carries the light entry, on or off
+function Data.ComponentHasLightsEntry(component)
+    for _, geo in ipairs(component and component.geosets or {}) do
+        if geo.id == Data.LIGHTS_GEOSET_ID then
+            return true
+        end
+    end
+    return false
+end
+
+-- Whether a switch row is shown (see Data.ShowParticleSwitch).
+local function showSwitch(hasEntry, canSwitch, canTell, hasEffect)
+    if not canSwitch then
+        return false
+    end
+    if not canTell then
+        return true
+    end
+    if hasEffect ~= nil then
+        return hasEffect and true or false
+    end
+    return hasEntry and true or false
+end
+
+--------------------------------------------------------------------------
 -- Whether a model component's Toggle Geosets list shows the particle
 -- switch. The switch only acts on the particle emitters of the piece's own
 -- model, so a model without any gets no row.
@@ -322,44 +373,56 @@ end
 --                                     saved off can be put back on meanwhile
 --------------------------------------------------------------------------
 function Data.ShowParticleSwitch(component, canSwitch, canTell, hasParticles)
-    if not canSwitch then
-        return false
-    end
-    if not canTell then
-        return true
-    end
-    if hasParticles ~= nil then
-        return hasParticles and true or false
-    end
-    return Data.ComponentHasParticlesEntry(component)
+    return showSwitch(Data.ComponentHasParticlesEntry(component), canSwitch, canTell, hasParticles)
+end
+
+--------------------------------------------------------------------------
+-- Whether a model component's Toggle Geosets list shows the light switch,
+-- by the same rules as the particle switch: the switch only acts on the
+-- lights of the piece's own model, so a model without any gets no row.
+-- @param component table|nil  the modelComponent
+-- @param canSwitch boolean  the DLL can switch lights (Ensemble.CanSetLights)
+-- @param canTell boolean  the DLL and EpsilonLib can say whether a model has
+--   lights (Ensemble.CanGetModelLights)
+-- @param hasLights boolean|nil  Ensemble.ModelHasLights(component): true,
+--   false, or nil while the model has not been seen loaded
+-- @return boolean
+--------------------------------------------------------------------------
+function Data.ShowLightSwitch(component, canSwitch, canTell, hasLights)
+    return showSwitch(Data.ComponentHasLightsEntry(component), canSwitch, canTell, hasLights)
 end
 
 --------------------------------------------------------------------------
 -- Whether something about a model component's Toggle Geosets list is still
 -- on its way: its geosets (they arrive when the model's skin has loaded),
--- or the answer whether its model has particles. The editor looks again
--- while this is true.
+-- or the answer whether its model has particles or lights. The editor looks
+-- again while this is true.
 -- @param component table|nil  the modelComponent
 -- @param canSwitch boolean, canTell boolean, hasParticles boolean|nil  as for
 --   Data.ShowParticleSwitch
+-- @param canSwitchLights boolean|nil, canTellLights boolean|nil,
+--   hasLights boolean|nil  as for Data.ShowLightSwitch
 -- @return boolean
 --------------------------------------------------------------------------
-function Data.GeosetListAwaited(component, canSwitch, canTell, hasParticles)
+function Data.GeosetListAwaited(component, canSwitch, canTell, hasParticles, canSwitchLights, canTellLights, hasLights)
     if not component then
         return false
     end
     if Data.CountComponentGeosets(component) == 0 then
         return true
     end
-    return (canSwitch and canTell and hasParticles == nil) and true or false
+    if canSwitch and canTell and hasParticles == nil then
+        return true
+    end
+    return (canSwitchLights and canTellLights and hasLights == nil) and true or false
 end
 
 ---@param component table|nil  a modelComponent
----@return number  how many geosets the component has, the particle switch not counted
+---@return number  how many geosets the component has, the switches not counted
 function Data.CountComponentGeosets(component)
     local count = 0
     for _, geo in ipairs(component and component.geosets or {}) do
-        if geo.id ~= Data.PARTICLES_GEOSET_ID then
+        if not Data.IsSwitchId(geo.id) then
             count = count + 1
         end
     end
@@ -370,9 +433,9 @@ end
 -- Pair the geosets of a model component with those of a saved copy of the
 -- same piece (an imported ensemble), for putting the saved states back.
 -- Both lists come from the same model, so their geosets pair off in list
--- order. The particle switch is no geoset and is left out on both sides,
--- wherever it sits in either list: a geoset behind it still meets its own
--- geoset and not its neighbour.
+-- order. The particle and light switches are no geosets and are left out on
+-- both sides, wherever they sit in either list: a geoset behind one still
+-- meets its own geoset and not its neighbour.
 -- @param component table|nil  the component the states go back onto
 -- @param saved table|nil  the saved copy of it
 -- @return table[]  { index, geoset, saved } per pair: index = the geoset's
@@ -383,14 +446,14 @@ end
 function Data.PairComponentGeosets(component, saved)
     local savedGeosets = {}
     for _, savedGeo in ipairs(saved and saved.geosets or {}) do
-        if savedGeo.id ~= Data.PARTICLES_GEOSET_ID then
+        if not Data.IsSwitchId(savedGeo.id) then
             savedGeosets[#savedGeosets + 1] = savedGeo
         end
     end
 
     local paired, place = {}, 0
     for gi, geo in ipairs(component and component.geosets or {}) do
-        if geo.id ~= Data.PARTICLES_GEOSET_ID then
+        if not Data.IsSwitchId(geo.id) then
             place = place + 1
             if savedGeosets[place] then
                 paired[#paired + 1] = { index = gi, geoset = geo, saved = savedGeosets[place] }
@@ -408,19 +471,23 @@ end
 --   componentIndex -> 1-based array index into modelComponents (feeds
 --                     ToggleGeoset/ToggleSubmesh; the Ensemble wrapper
 --                     converts to the API's 0-based componentIndex)
--- The particle switch never gets a geoset entry; the geosets keep their
--- geosetIndex, the position in the full list. With withParticles the list
--- starts with one entry for the switch instead.
+-- The particle and light switches never get a geoset entry; the geosets
+-- keep their geosetIndex, the position in the full list. With withParticles
+-- the list starts with one entry for the particle switch instead, and with
+-- withLights one for the light switch follows.
 -- @param component table  a modelComponent with .geosets and .id
 -- @param componentIndex number  1-based index into modelComponents
 -- @param withParticles boolean|nil  true when the particle effects can be
 --   switched (Ensemble.CanSetParticles)
+-- @param withLights boolean|nil  true when the lights can be switched
+--   (Ensemble.CanSetLights)
 -- @return table[]  entries:
 --   particles: { kind="particles", active, componentId, componentIndex }
+--   lights:    { kind="lights",    active, componentId, componentIndex }
 --   geoset:    { kind="geoset",  id, active, componentId, componentIndex, geosetIndex }
 --   submesh:   { kind="submesh", id, active, componentId, componentIndex, geosetIndex, submeshIndex }
 --------------------------------------------------------------------------
-function Data.BuildGeosetEntries(component, componentIndex, withParticles)
+function Data.BuildGeosetEntries(component, componentIndex, withParticles, withLights)
     local entries = {}
     if not component or not component.geosets then return entries end
 
@@ -432,9 +499,17 @@ function Data.BuildGeosetEntries(component, componentIndex, withParticles)
             componentIndex = componentIndex,
         }
     end
+    if withLights then
+        entries[#entries + 1] = {
+            kind           = "lights",
+            active         = Data.ComponentLightsEnabled(component),
+            componentId    = component.id,
+            componentIndex = componentIndex,
+        }
+    end
 
     for gi, geo in ipairs(component.geosets) do
-        if geo.id ~= Data.PARTICLES_GEOSET_ID then
+        if not Data.IsSwitchId(geo.id) then
             entries[#entries + 1] = {
                 kind           = "geoset",
                 id             = geo.id,

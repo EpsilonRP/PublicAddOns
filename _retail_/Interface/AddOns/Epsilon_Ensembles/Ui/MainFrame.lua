@@ -918,12 +918,17 @@ function EpsilonEnsemblesMainFrameMixin:OnLoad()
 	-- The bottom stops above the New button (5px + 28px + 6px gap) so the
 	-- rows never scroll in front of it.
 	ensScrollFrame:SetPoint("BOTTOMRIGHT", ensScroll, "BOTTOMRIGHT", -30, 39)
-	self.rightPanel.createButton:SetFrameLevel(ensScroll:GetFrameLevel() + 20)
-	-- Same width as the ensemble entries: the list's scroll frame columns.
+	-- New Ensemble and Import share the entry column under the list, like
+	-- Get Item / Share above it: New on its left edge, Import on its right
+	-- edge, widths set by layoutSelectionButtons below.
 	local createButton = self.rightPanel.createButton
+	local importButton = self.rightPanel.importButton
+	createButton:SetFrameLevel(ensScroll:GetFrameLevel() + 20)
+	importButton:SetFrameLevel(ensScroll:GetFrameLevel() + 20)
 	createButton:ClearAllPoints()
 	createButton:SetPoint("BOTTOMLEFT", ensScroll, "BOTTOMLEFT", 12, 5)
-	createButton:SetPoint("BOTTOMRIGHT", ensScroll, "BOTTOMRIGHT", -30, 5)
+	importButton:ClearAllPoints()
+	importButton:SetPoint("BOTTOMRIGHT", ensScroll, "BOTTOMRIGHT", -30, 5)
 	createButton:SetText(CREATE_BUTTON_TEXT_NEW)
 
 	local pubScroll = self.rightPanel.publicScroll
@@ -932,17 +937,19 @@ function EpsilonEnsemblesMainFrameMixin:OnLoad()
 	pubScrollFrame:SetPoint("TOPLEFT", pubScroll, "TOPLEFT", 12, -32)
 	pubScrollFrame:SetPoint("BOTTOMRIGHT", pubScroll, "BOTTOMRIGHT", -30, 12)
 
-	-- Share / Get Item split the entry column evenly, SELECTION_BUTTON_GAP
-	-- apart: each takes half of (list width - template insets - gap). Widths
-	-- are computed so the pair always spans the column exactly, and recomputed
-	-- when the list is resized. Left / bottom / right edges come from the
-	-- anchors below.
+	-- Share / Get Item, and New Ensemble / Import under the list, split the
+	-- entry column evenly, SELECTION_BUTTON_GAP apart: each takes half of
+	-- (list width - template insets - gap). Widths are computed so each pair
+	-- always spans the column exactly, and recomputed when the list is
+	-- resized. Left / bottom / right edges come from their anchors.
 	local function layoutSelectionButtons(width)
 		if width <= 0 then return end
 		local buttonWidth = math.floor(
 			(width - 12 - 30 - SELECTION_BUTTON_GAP) / 2)
 		self.shareButton:SetWidth(buttonWidth)
 		self.getItemButton:SetWidth(buttonWidth)
+		createButton:SetWidth(buttonWidth)
+		importButton:SetWidth(buttonWidth)
 	end
 	ensScroll:SetScript("OnSizeChanged", function(_, width)
 		layoutSelectionButtons(width)
@@ -1106,7 +1113,7 @@ end
 
 --------------------------------------------------------------------------
 -- Tab switching (bottom right, CreateWindow pattern). Tab 1: my ensembles
--- list + create button + selection buttons (Share / Get Item / Equip).
+-- list + New Ensemble / Import + selection buttons (Share / Get Item / Equip).
 -- Tab 2: public list + search box; populated only by search. Share / Get
 -- Item hide on tab 2 — the search box occupies their strip — and come back
 -- on tab 1 when the current ensemble has a carrier item.
@@ -1119,6 +1126,7 @@ function EpsilonEnsemblesMainFrameMixin:OnTabClick(id)
 	self.rightPanel.publicScroll:SetShown(not isMine)
 	self.rightPanel.searchBox:SetShown(not isMine)
 	self.rightPanel.createButton:SetShown(isMine)
+	self.rightPanel.importButton:SetShown(isMine)
 	local ens = EpsilonEnsembles:GetCurrentEnsemble()
 	setSelectionButtons(ens and ens.data.itemId and ens.data.itemId ~= 0)
 end
@@ -1141,15 +1149,14 @@ function EpsilonEnsemblesMainFrameMixin:OnEquipClick()
 	EpsilonEnsembles:EquipPreview(EpsilonEnsembles:GetCurrentEnsemble())
 end
 
--- Create button tooltip: makes the right-click import reachable without a
--- dedicated button.
-function EpsilonEnsemblesMainFrameMixin:OnCreateButtonEnter()
+function EpsilonEnsemblesMainFrameMixin:OnImportButtonEnter()
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	GameTooltip:SetText("Right click to import")
+	GameTooltip:SetText("Import")
+	GameTooltip:AddLine("Make an ensemble from a code someone shared.", 1, 1, 1, true)
 	GameTooltip:Show()
 end
 
-function EpsilonEnsemblesMainFrameMixin:OnCreateButtonLeave()
+function EpsilonEnsemblesMainFrameMixin:OnImportButtonLeave()
 	GameTooltip_Hide()
 end
 
@@ -1185,15 +1192,20 @@ function EpsilonEnsemblesMainFrameMixin:OnGetItemClick()
 end
 
 ---------------------------------------------------------------------------
--- Create new ensemble (left-click) / show import popup (right-click)
--- Left-click resumes an unsaved scratch ensemble when one exists.
+-- Create new ensemble (left-click) / import (right-click, same as the
+-- Import button). Left-click resumes an unsaved scratch ensemble when one
+-- exists.
 ---------------------------------------------------------------------------
 function EpsilonEnsemblesMainFrameMixin:OnCreateNewClick(mouseButton)
 	if mouseButton == "RightButton" then
-		EpsilonEnsembles.Ui.ImportExport.ShowImport()
+		EpsilonEnsembles:ContinueOrImport()
 	else
 		EpsilonEnsembles:ContinueOrCreateNew()
 	end
+end
+
+function EpsilonEnsemblesMainFrameMixin:OnImportClick()
+	EpsilonEnsembles:ContinueOrImport()
 end
 
 --------------------------------------------------------------------------
@@ -1233,6 +1245,30 @@ function EpsilonEnsembles:ContinueOrCreateNew()
 		end,
 		cancelCallback = function()
 			EpsilonEnsembles:StartCreateNew()
+		end,
+	})
+end
+
+--------------------------------------------------------------------------
+-- Import button (and right-click on the create button). An import
+-- rebuilds the scratch ensemble, so unsaved content gets the same
+-- question as New Ensemble first. Nothing is discarded until a code is
+-- imported: closing the paste box keeps the unsaved ensemble.
+--------------------------------------------------------------------------
+function EpsilonEnsembles:ContinueOrImport()
+	if not self:ScratchHasContent() then
+		EpsilonEnsembles.Ui.ImportExport.ShowImport()
+		return
+	end
+	EpsilonLib.Utils.GenericDialogs.CustomConfirmation({
+		text = "The unsaved ensemble still has components. Continue working on it, or discard it and import?",
+		acceptText = "Continue",
+		cancelText = "Discard and Import",
+		callback = function()
+			EpsilonEnsembles:ContinueUnsavedEnsemble()
+		end,
+		cancelCallback = function()
+			EpsilonEnsembles.Ui.ImportExport.ShowImport()
 		end,
 	})
 end
@@ -1279,6 +1315,17 @@ function EpsilonEnsembles:StartCreateNew()
 	-- Wipe the server scratch ensemble and edit it directly; falls back to a
 	-- client-only object when the DLL is absent.
 	local ens = Ensemble.NewEnsemble() or Ensemble:Create("", 0)
+	mainFrame.CreateNewWindow:Show()
+	EpsilonEnsembles:InitCreateWindow(ens)
+end
+
+--------------------------------------------------------------------------
+-- Open the create window on an imported ensemble. Same as StartCreateNew
+-- without the wipe: the import has already rebuilt the scratch ensemble.
+--------------------------------------------------------------------------
+function EpsilonEnsembles:OpenImportedEnsemble(ens)
+	EpsilonEnsembles:ResetCreateButtonText()
+	setSelectionButtons(false)
 	mainFrame.CreateNewWindow:Show()
 	EpsilonEnsembles:InitCreateWindow(ens)
 end
