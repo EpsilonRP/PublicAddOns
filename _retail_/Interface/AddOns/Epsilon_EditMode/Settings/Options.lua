@@ -23,6 +23,7 @@ local GLOBALS = {
     arrowDirectionSource = "EPSILON_EDIT_MODE_ARROW_DIRECTION_SOURCE",
     nonUniformScale = "EPSILON_EDIT_MODE_NONUNIFORM_SCALE",
     gizmoReadout = "EPSILON_EDIT_MODE_GIZMO_READOUT",
+    gizmoStyle = "EPSILON_EDIT_MODE_GIZMO_STYLE",
     nativeGlowOutlineAlpha = "EPSILON_EDIT_MODE_NATIVE_GLOW_OUTLINE_ALPHA",
     nativeGlowBodyIntensity = "EPSILON_EDIT_MODE_NATIVE_GLOW_BODY_INTENSITY",
 }
@@ -65,6 +66,8 @@ local DEFAULTS = {
     nonUniformScale = false,
     -- The number by the pivot while a gizmo handle is dragged: off by default.
     gizmoReadout = false,
+    -- The gizmo's look: 0 Modern (soft, glowing handles), 1 Simple (the classic thin lines).
+    gizmoStyle = 0,
     originScope = 0,
     originDistanceFade = true,
     originFadeStart = 12,
@@ -217,6 +220,8 @@ local function Bootstrap()
     o.nativeGlowBodyIntensity = Clamp(o.nativeGlowBodyIntensity, 0, 0.10)
     -- 0: objects without a collision mesh, 1: all objects.
     o.originScope = tonumber(o.originScope) == 1 and 1 or 0
+    -- 0: Modern, 1: Simple.
+    o.gizmoStyle = tonumber(o.gizmoStyle) == 1 and 1 or 0
     NormalizeOriginFadeOptions()
 end
 

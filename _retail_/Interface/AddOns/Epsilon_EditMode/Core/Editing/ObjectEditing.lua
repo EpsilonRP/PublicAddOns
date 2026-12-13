@@ -2106,11 +2106,14 @@ local function copiedGroupState(records,leader)
     return led==#records and "grouped" or loose==#records and "loose" or "mixed"
 end
 local quietGroupCopies={stale=true,Stale=true,Missing=true,cancelled=true,["context-changed"]=true}
-function E.GroupCopies(records)
-    if type(records)~="table" or #records<2 or type(records[1])~="table" then return false end
+-- done(records), when given, follows once: the grouped copies' records (joining can recreate a
+-- copy), or nil when they stay loose. A false return has called it already.
+function E.GroupCopies(records,done)
+    local function finish(list) if done then local call=done;done=nil;call(list) end end
+    if type(records)~="table" or #records<2 or type(records[1])~="table" then finish(nil);return false end
     local leader,targets=records[1].spawn,{}
     for i,r in ipairs(records) do
-        if type(r)~="table" or not r.spawn or r.spawn=="0" or not r.guid then return false end
+        if type(r)~="table" or not r.spawn or r.spawn=="0" or not r.guid then finish(nil);return false end
         targets[i]={spawn=r.spawn,guid=r.guid}
     end
     local function recorded()
@@ -2118,12 +2121,12 @@ function E.GroupCopies(records)
         if history and history.GroupPlacement then history:GroupPlacement(records) end
     end
     local state=copiedGroupState(records,leader)
-    if state=="grouped" then recorded();return true end
-    if state=="mixed" then return false end
+    if state=="grouped" then recorded();finish(records);return true end
+    if state=="mixed" then finish(nil);return false end
     -- A builder the server does not let make groups keeps loose copies, as before.
     local service=EditMode.ObjectService
     local caps=service and service.capabilities
-    if caps and caps.actions and not W.Has(caps.actions,2^W.Action.GroupAdd) then return false end
+    if caps and caps.actions and not W.Has(caps.actions,2^W.Action.GroupAdd) then finish(nil);return false end
     local already
     local op,why=E.Edit({targets=targets},{action="GroupAdd",goesThrough=true,validate=function(snapshot)
         local read=snapshot and snapshot.records
@@ -2135,8 +2138,11 @@ function E.GroupCopies(records)
         already=now=="grouped"
         return now=="loose"
     end},function(tx,status)
-        if status=="confirmed" or (status=="rejected" and already) then recorded();return end
+        if status=="confirmed" or (status=="rejected" and already) then
+            recorded();finish(status=="confirmed" and tx.records or records);return
+        end
         local final=status=="rejected" or status=="cancelled" or (status=="unknown" and tx.finished)
+        if final then finish(nil) end
         if not final or quietGroupCopies[tx.reason or ""] then return end
         local feedback=EditMode.Feedback
         if feedback and feedback.Warning then
@@ -2147,6 +2153,7 @@ function E.GroupCopies(records)
     if not op and why and not quietGroupCopies[why] and EditMode.Feedback and EditMode.Feedback.Warning then
         EditMode.Feedback.Warning("The copies were placed, but couldn't be grouped.")
     end
+    if not op then finish(nil) end
     return op~=nil
 end
 -- covered: earlier released edits of the same object that Session:Coalesce merged into this one.

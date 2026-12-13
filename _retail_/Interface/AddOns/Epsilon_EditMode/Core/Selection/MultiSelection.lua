@@ -34,6 +34,22 @@ function Multi.Count()
     return count >= 0 and count <= Multi.Capacity() and count == math.floor(count) and count or 0
 end
 
+-- Selected objects the runtime set aside while they are out of range: still selected, and back in
+-- the selection on their own once they are loaded again.
+function Multi.Aside()
+    local aside = tonumber(EPSILON_EDIT_MODE_MULTIASIDE) or 0
+    return aside >= 0 and aside <= Multi.Capacity() and aside == math.floor(aside) and aside or 0
+end
+
+-- The readout above the toolbar. Objects out of range go on a second line, so each line stays
+-- within the three mode buttons it sits over.
+function Multi.CountText(count, aside)
+    if aside > 0 and count > 0 then
+        return ("%d %s selected\n%d out of range"):format(count, count == 1 and "object" or "objects", aside)
+    end
+    return count > 1 and ("%d objects selected"):format(count) or ""
+end
+
 function Multi.BlockSingleObjectAction()
     -- A deletion the server has taken whole runs on without the selection (Multi.Tick).
     if Multi.request and not Multi.request.released then
@@ -596,9 +612,9 @@ frame:SetScript("OnUpdate", function()
         frame.lastButton = lastButton
         frame:SetPoint("BOTTOMRIGHT", lastButton, "TOPRIGHT", 0, 2)
     end
-    local count = Multi.Count()
-    if frame.lastCount ~= count then
-        frame.lastCount = count
-        countText:SetText(count > 1 and ("%d objects selected"):format(count) or "")
+    local count, aside = Multi.Count(), Multi.Aside()
+    if frame.lastCount ~= count or frame.lastAside ~= aside then
+        frame.lastCount, frame.lastAside = count, aside
+        countText:SetText(Multi.CountText(count, aside))
     end
 end)
