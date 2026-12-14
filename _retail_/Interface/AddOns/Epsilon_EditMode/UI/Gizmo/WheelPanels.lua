@@ -68,7 +68,7 @@ end
 local STEP = {"moveMode", "moveScale", "moveStep"}
 local DEFS = {
     snap={title="Snapping", width=600, fill=function(f) E.LayoutsSnapping.Fill(f) end},
-    move={title="Move", width=300, items={STEP[1], STEP[2], STEP[3],
+    move={title="Move", width=300, items={STEP[1], STEP[2], STEP[3], {head="GRID"}, "snapType",
         {head="NUDGE KEYS"}, "arrowDirectionSource", "smoothMoveSpeed"}},
     rotate={title="Rotate", width=300, items={"rotationStep", {head="PRECISION"}, {fill=precisionRows},
         "wheelTurn", "wheelScale", {head="MATCHING"}, "targetAlignSnap90"}},

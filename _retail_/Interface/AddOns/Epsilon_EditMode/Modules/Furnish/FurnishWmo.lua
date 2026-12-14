@@ -1149,11 +1149,11 @@ function F.Start(mode)
     if #state.placed == 0 and #removing == 0 then return false end
     local leaderSpawn = E.InspectorActions.GroupId(record) or record.spawn
     local leader = leaderSpawn == record.spawn and { spawn = record.spawn, guid = copyGuid(record.guid) } or { spawn = leaderSpawn }
+    local group = F.GroupMode(view)
     local run = { view = view, context = view.target.context, world = view.target.world, plan = state.placed,
         total = #state.placed, done = {}, placed = {}, removed = {}, removing = removing, stage = "remove",
-        group = { mode = view.group == "own" and "own" or view.group == "none" and "none" or "wmo",
-            leader = view.group == "wmo" and leader or nil },
-        leader = view.group == "wmo" and leader or nil,
+        group = { mode = group, leader = group == "wmo" and leader or nil },
+        leader = group == "wmo" and leader or nil,
         oldNames = joined(holding.names), newNames = joined(state.names), names = state.names,
         spawn = record.spawn, holding = holding, state = state }
     view.run, view.ask, F.run = run, nil, run
@@ -1233,6 +1233,35 @@ end
 function F.SetGroup(mode)
     local view = F.view
     if view and not view.run then view.group, view.version = mode, view.version + 1; F.Refresh() end
+end
+-- Whether the pieces can join the WMO's group. The server lets a phase member change only the
+-- objects their own character placed (an officer, the owner or a game master any), and a full
+-- read says per object what this player may do to it (actions). A WMO in another object's group
+-- joins that leader's group, so a leader read here counts too. Nothing read says nothing: true,
+-- and the server decides.
+F.JoinReason = "This WMO isn't yours, so the pieces can't join its group. They get their own group."
+local function mayGroup(record)
+    local W = E.ObjectServiceWire
+    if type(record) ~= "table" or type(record.actions) ~= "number" or not W then return nil end
+    return W.Has(record.actions, 2 ^ W.Action.GroupAdd)
+end
+function F.CanJoin(record)
+    if mayGroup(record) == false then return false end
+    local leader = record and E.InspectorActions.GroupId(record)
+    if leader and leader ~= record.spawn then
+        local session = E.Session
+        local led = session and session.observations and session.observations[leader]
+        if led and led.spawn == leader and mayGroup(led) == false then return false end
+    end
+    return true
+end
+-- The group the pieces get: "With the WMO" is their own group for a WMO this player can't change.
+function F.GroupMode(view)
+    view = view or F.view
+    if not view then return nil end
+    local mode = view.group == "own" and "own" or view.group == "none" and "none" or "wmo"
+    if mode == "wmo" and not F.CanJoin(F.Record(view.target)) then return "own" end
+    return mode
 end
 -- Furnish: a WMO that already holds a set asks first (Replace, Add both, Cancel).
 function F.Furnish()

@@ -192,6 +192,9 @@ option("Experimental","nonUniformScale","Scale one axis (local preview only)",fa
 -- The number by the pivot while a gizmo handle is dragged (Options.lua gizmoReadout,
 -- EPSILON_EDIT_MODE_GIZMO_READOUT): off by default.
 option("Select and the gizmo","gizmoReadout","Show how far the gizmo moved, turned or scaled",false)
+-- The gizmo's look (Options.lua gizmoStyle, EPSILON_EDIT_MODE_GIZMO_STYLE): Modern by default, or
+-- Simple, the classic thin lines. Only the drawing changes.
+option("Select and the gizmo","gizmoStyle","Gizmo style",0,nil,nil,{{0,"Modern"},{1,"Simple"}})
 for _,item in ipairs({{"None","No modifier"},{"Shift","Shift"},{"Ctrl","Ctrl"},{"Alt","Alt"}}) do
     option("Keys","numberRowAllow"..item[1],"Pass number row: "..item[2],false)
 end
@@ -394,6 +397,7 @@ Config.designRows={
     {id="pivotPoint",controller="pivotPoint",page="Select and the gizmo",section="Gizmo",label="Pivot point",help="Where the object turns and sizes from. In the game, Pivot means the gizmo's orientation (Local or World).",unit="",onBar=true,retired="",order=10},
     {id="orientation",controller="pivot",page="Select and the gizmo",section="Gizmo",label="Gizmo turns with",help="The game calls this Pivot: Local or Global.",unit="",onBar=true,retired="",order=20},
     {id="gizmoReadout",controller="gizmoReadout",page="Select and the gizmo",section="Gizmo",label="Show how far the gizmo moved, turned or scaled",help="While you drag a handle, a number by the pivot shows the distance, the angle or the size.",unit="",onBar=false,retired="",order=25},
+    {id="gizmoStyle",controller="gizmoStyle",page="Select and the gizmo",section="Gizmo",label="Gizmo style",help="Modern draws soft, glowing handles. Simple draws the classic thin lines. Only the look changes.",unit="",onBar=false,retired="",order=26},
     {id="matchTurns",controller="targetAlignSnap90",page="Select and the gizmo",section="Matching",label="Match rotation keeps",help="Press T, then click an object to match its rotation.",unit="",onBar=true,retired="",order=30},
     {id="arrowsFollow",controller="arrowDirectionSource",page="Select and the gizmo",section="Nudge keys",label="Nudge keys follow",help="Which way forward is for the nudge keys. Camera and Character use the gizmo arrows closest to that direction. Model always uses the gizmo's own arrows; forward is the model's front.",unit="",onBar=true,retired="",order=40},
     {id="glideSpeed",controller="smoothMoveSpeed",page="Select and the gizmo",section="Nudge keys",label="Glide speed",help="How fast a held nudge key glides the object.",unit="yd/s",onBar=true,retired="",order=50},
@@ -628,7 +632,7 @@ local settingsLayout={
         {"Outline colors",{"hoverOutlineColor","selectedOutlineColor","groupOutlineColor"},"Appearance"},
         {"Glow",{"nativeGlowOutlineAlpha","nativeGlowBodyIntensity"},"Appearance"}}},
     {"Gizmo and snapping",{
-        {"Gizmo",{"keeptools","gizmoReadout"},"Editing"},
+        {"Gizmo",{"keeptools","gizmoStyle","gizmoReadout"},"Editing"},
         {"Tool buttons",{"gizmoToolRowOutside","gizmoToolRowInside","gizmoToolRowFade","gizmoToolRowDistance",
             "gizmoToolRowSteady"},"Interface"},
         {"Vertex snapping",{"vsnap","vrad","grabVertex"},"Editing"}}},

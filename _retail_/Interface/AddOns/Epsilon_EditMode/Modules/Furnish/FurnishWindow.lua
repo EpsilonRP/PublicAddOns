@@ -194,6 +194,9 @@ function Win.Ensure()
         Kit.labelFont(b.Label, 10.5); b.Label:ClearAllPoints(); b.Label:SetPoint("CENTER"); b.Label:SetWidth(segment - 6)
         b.mode = mode[1]; f.Switch[i] = b
     end
+    -- "With the WMO" is off for a WMO this player can't change, and its tooltip says why.
+    f.GroupHeading.note:SetWidth(BODY / 2)
+    Skin.Tooltip(f.Switch[1], "With the WMO", F.JoinReason, function(self) return self.locked == true end)
     -- The footer: what will be placed, Cancel and Furnish; while furnishing, its progress and Stop.
     f.FootRule = f:CreateTexture(nil, "BORDER"); f.FootRule:SetColorTexture(.84, .70, .38, .18); f.FootRule:SetHeight(1)
     f.Count = Kit.text(f, "", INSET, 0, 10.5, 150, muted)
@@ -358,12 +361,17 @@ function Win.Refresh()
         place(f.Big, INSET, y)
         y = y + 6 + f.Big:Fit(("|cffffb36b%d objects.|r A set this size takes a few seconds and fills the area's object count. You can stop it partway."):format(#placed))
     end
-    f.GroupHeading:Refresh("GROUP", nil, false, y + 4); y = y + 21
+    -- A WMO this player can't change takes no pieces into its group: "With the WMO" is off, and
+    -- the pieces get their own group unless No group is picked. A run shows the group it uses.
+    local locked = not F.CanJoin(F.Record(t))
+    local mode = run and not run.removeOnly and run.group and run.group.mode or F.GroupMode(view)
+    f.GroupHeading:Refresh("GROUP", locked and "Not your WMO" or nil, false, y + 4); y = y + 21
     for i, b in ipairs(f.Switch) do
         place(b, INSET + (i - 1) * (BODY / 3), y)
-        Chips.SetSelected(b, view.group == b.mode)
-        b.Label:SetTextColor(unpack(view.group == b.mode and { 1, .82, 0 } or soft))
-        Chips.SetEnabled(b, not busy)
+        b.locked = b.mode == "wmo" and locked
+        Chips.SetSelected(b, mode == b.mode)
+        b.Label:SetTextColor(unpack(mode == b.mode and { 1, .82, 0 } or b.locked and muted or soft))
+        Chips.SetEnabled(b, not busy and not b.locked)
     end
     y = y + 31
     f.FootRule:ClearAllPoints(); f.FootRule:SetPoint("TOPLEFT", 2, -y); f.FootRule:SetPoint("TOPRIGHT", -2, -y)

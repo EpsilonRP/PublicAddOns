@@ -35,9 +35,18 @@ local function warnRequest(request, message)
     if not request or type(request.onResult) ~= "function" then warnFor(request, message) end
 end
 local function validContext(request) return EditMode.ContextMatches(request.context) end
+-- Marks a request to be dropped, keeping the first reason for an addon's onEnd (see ended()).
+local function markDiscard(request, reason)
+    request.discard = true
+    request.discardReason = request.discardReason or reason
+end
 local function active() return EditMode.LiteMode.IsSpawnWithGrabActive() end
+-- request.asked: another addon asked for this placement (EditMode.PlaceWithGrab), so it goes to the
+-- cursor whatever the player's Spawn with Grab setting is. That setting still decides the player's
+-- own typed, Catalogue and other addons' spawns.
 local function requestActive(request)
     if request and request.selectionOnly then return EditMode.LiteMode.IsToolsActive() end
+    if request and request.asked then return true end
     return active()
 end
 local function isCopy(command)
@@ -86,6 +95,7 @@ local function blueprintHeld()
 end
 
 function Spawn.NeedsNativeActivity()
+    if (Spawn.current and Spawn.current.asked) or (Spawn.next and Spawn.next.asked) then return true end
     return active() and ((Spawn.current and not Spawn.current.selectionOnly)
         or (Spawn.next and not Spawn.next.selectionOnly) or blueprintHeld() ~= nil) or false
 end
@@ -95,14 +105,14 @@ function Spawn.OwnsNativeSelection(data)
     if active() and bp and data and tostring(data[1]) == bp.leader
         and (bp.state == "carrying" or (bp.selection and bp.selection.adoption)) then return true end
     local request = Spawn.current
-    return active() and request and not request.selectionOnly and validContext(request) and not request.discard
+    return request and not request.selectionOnly and requestActive(request) and validContext(request) and not request.discard
         and request.record and request.record.guid and data and tostring(data[1]) == request.spawn
         and (request.state == "acquiring" or request.state == "carrying") or false
 end
 
 function Spawn.OnNativeSuspended(marker)
     local request = Spawn.current
-    if active() and request and not request.selectionOnly and validContext(request) and not request.adoption
+    if request and not request.selectionOnly and requestActive(request) and validContext(request) and not request.adoption
         and not request.discard and marker and marker.generation == request.owner then
         request.retiringOwner = marker
     end
@@ -113,7 +123,7 @@ local function ownerReady(request)
     local marker = request.retiringOwner
     if marker then
         if marker ~= EditMode.liteSuspendedSelection or not EditMode.ContextMatches(marker.context) then
-            request.discard = true
+            markDiscard(request, "the selection changed before the object reached the cursor.")
             return false
         end
         if generation == 0 then
@@ -127,7 +137,10 @@ local function ownerReady(request)
             request.retiringOwner = nil
         end
     end
-    if request.owner ~= generation then request.discard = true; return false end
+    if request.owner ~= generation then
+        markDiscard(request, "the selection changed before the object reached the cursor.")
+        return false
+    end
     return true
 end
 
@@ -268,6 +281,21 @@ local function publishExact(request, record)
     _G[PREFIX.."SPAWNHIDE_EXACTSEQ"] = request.hideSeq
 end
 
+-- An addon's placement (EditMode.PlaceWithGrab) hears once how it ended: placed, with its spawn, or
+-- not, with a line that follows "Spawn with Grab: " (nil: its operation's own outcome says why).
+-- Only those requests carry onEnd; every other request ends exactly as before. Its result comes
+-- first: two ends clear the request just before they report its result.
+local function ended(request, placed, value, operation)
+    if not request or request.ended or type(request.onEnd) ~= "function" then return end
+    if type(request.onResult) == "function" and not request.resultNotified then
+        request.endPending = {placed=placed, value=value, operation=operation}
+        return
+    end
+    request.ended, request.endPending = true, nil
+    local ok, err = pcall(request.onEnd, placed, value, operation)
+    if not ok then geterrorhandler()(err) end
+end
+
 -- Catalogue requests share this lifecycle rather than implementing another adoption/cancel
 -- owner. Report the command outcome once; placement and replacement remain owned here.
 local function notifyResult(request, success, rows, operation)
@@ -275,6 +303,8 @@ local function notifyResult(request, success, rows, operation)
     request.resultNotified = true
     local ok, err = pcall(request.onResult, success, rows or {}, operation)
     if not ok then geterrorhandler()(err) end
+    local pending = request.endPending
+    if pending then ended(request, pending.placed, pending.value, pending.operation) end
 end
 
 local function normalizeSpawnLink(text, chat)
@@ -365,6 +395,8 @@ local function finishUnsent(request, message)
             if not ok then geterrorhandler()(err) end
         end
     end
+    -- A request Grab started ends through clear(), which says why.
+    if not request.started then ended(request, false, message) end
 end
 
 local function journal(request)
@@ -373,7 +405,9 @@ local function journal(request)
         phase=C_Epsilon and C_Epsilon.GetPhaseId and tostring(C_Epsilon.GetPhaseId()) or "0"} or nil
 end
 
-local function clear(request)
+-- Every request Grab started ends here. placed: the player's drop of it was committed; otherwise
+-- reason and operation say why it ended (see ended()).
+local function clear(request, placed, reason, operation)
     if Spawn.current ~= request then return end
     if not request.selectionOnly and not EditMode.LiteMode.IsToolsActive() and validContext(request) and request.record
         and (EditMode.GetCurrentSpawn() == request.spawn
@@ -386,6 +420,7 @@ local function clear(request)
     end
     if EditMode.SetPendingAdoption then EditMode.SetPendingAdoption(false, request.owner) end
     Spawn.current = nil
+    ended(request, placed == true, placed == true and request.spawn or reason, operation)
 end
 
 local function uncertain(request, message)
@@ -416,11 +451,12 @@ end
 local function markHideFailure(request)
     if request.released or not hideFailed(request) or request.hideFailed
         or (request.spawn and placedOperation(request)) then return end
-    request.hideFailed, request.discard = true, true
-    _G[PREFIX.."SPAWNHIDE_DISCARDSEQ"] = request.hideSeq
     local message = request.spawn and
         "couldn't place the new object, so it was removed." or
         "couldn't place the new object. It will be removed once it appears."
+    request.hideFailed = true
+    markDiscard(request, message)
+    _G[PREFIX.."SPAWNHIDE_DISCARDSEQ"] = request.hideSeq
     if type(request.onResult) == "function" and not request.resultNotified then
         notifyResult(request, false, {message}, {status="rejected", reason="native-hide-failed"})
     else
@@ -502,8 +538,9 @@ end
 
 local function deletePending(request)
     if not validContext(request) then
-        uncertain(request,"the editing context changed. Unplaced object "..request.spawn.." was left in its original phase.")
-        clear(request); return
+        local message = "the editing context changed. Unplaced object "..request.spawn.." was left in its original phase."
+        uncertain(request, message)
+        clear(request, false, message); return
     end
     if request.hideSeq then _G[PREFIX.."SPAWNHIDE_DISCARDSEQ"] = request.hideSeq end
     if not retireAdoption(request) then return end
@@ -512,7 +549,10 @@ local function deletePending(request)
     if not request.stopped then
         request.stopped = true
         local selected = EditMode.GetCurrentSpawn()
-        if selected == request.spawn then
+        -- The addon names the copy's spawn only while its target is bound and not interrupted; the
+        -- runtime's selection token still being the carry's says the copy is selected all the same.
+        if selected == request.spawn or (request.generation and request.generation ~= 0
+            and EditMode.GetSelectionToken() == request.generation) then
             EPSILON_EDIT_MODE_GRABMODE = 0
             EditMode.DropSelection()
         end
@@ -527,7 +567,7 @@ local function deletePending(request)
     -- Release the latch without a further delete; the object may still be in the world.
     local function release(message)
         cancelHide(request)
-        journal(nil); clear(request)
+        journal(nil); clear(request, false, message or request.discardReason or "the placement was cancelled.")
         if message then uncertain(request, message) end
     end
     local function status(op, state)
@@ -634,7 +674,7 @@ local function begin(request)
             cancelHide(request)
             notifyResult(request, false, {"The server didn't confirm the spawn. Check the world before spawning again."}, op)
             warnRequest(request,"the server didn't confirm the spawn. Check the world before spawning again.")
-            clear(request)
+            clear(request, false, "the server didn't confirm the spawn. Check the world before spawning again.")
         elseif state == "unknown" then
             markHideFailure(request)
             if not request.hideFailed then
@@ -649,7 +689,8 @@ local function begin(request)
                 warnRequest(request, rows and rows[1] or op.reason and clause(plainReason(op.reason, op.reasonContext or { action = "Create" }))
                     or "couldn't spawn that object.")
             end
-            clear(request)
+            -- Without a reason of its own, the addon hears the refusal its callback got.
+            clear(request, false, request.discardReason, op)
         end
     end
     local transport
@@ -688,7 +729,8 @@ local function begin(request)
     request.operation = op or request.operation
     if not op then
         cancelHide(request)
-        clear(request); finishUnsent(request,plainReason(reason) or "Couldn't reach the server. Try again.")
+        clear(request, false, plainReason(reason) or "Couldn't reach the server. Try again.")
+        finishUnsent(request,plainReason(reason) or "Couldn't reach the server. Try again.")
         warnRequest(request, reason and clause(plainReason(reason)) or "couldn't reach the server. Try again.")
     end
 end
@@ -701,15 +743,17 @@ function Spawn.Tick()
         local request = Spawn.current
         if request then
             if not validContext(request) then
+                local message = "The editing context changed before this creation completed."
                 if request.spawn and not request.selectionOnly then
-                    uncertain(request,"unplaced object "..request.spawn.." was left in its original phase after the context changed.")
+                    message = "unplaced object "..request.spawn.." was left in its original phase after the context changed."
+                    uncertain(request,message)
                 end
                 notifyResult(request, false, {"The editing context changed before this creation completed."},
                     {status="cancelled", reason="context-changed"})
                 cancelHide(request)
                 if not request.selectionOnly or retireAdoption(request) then
                     restoreSelectionOnlyRaw(request)
-                    clear(request)
+                    clear(request, false, message)
                 end
             else
                 local placed = not request.selectionOnly and request.spawn and placedOperation(request)
@@ -719,7 +763,7 @@ function Spawn.Tick()
                     -- even when a model never reached its first reveal callback;
                     -- otherwise that lease can block every later catalogue arm.
                     cancelHide(request)
-                    journal(nil); clear(request)
+                    journal(nil); clear(request, true)
                 elseif request.released then
                     -- Released before its reply: the reply's status clears it, never a delete.
                 else
@@ -732,7 +776,7 @@ function Spawn.Tick()
                         end
                     elseif request.discard and not request.spawn and request.operation and request.operation.objectService and not request.operation.request
                         and not request.operation.historyMutationSucceeded and EditMode.ObjectEditing.Cancel(request.operation) then
-                        cancelHide(request); clear(request)
+                        cancelHide(request); clear(request, false, request.discardReason or "Placement cancelled before creation was sent.")
                         notifyResult(request,false,{"Placement cancelled before creation was sent."},{status="cancelled"})
                     elseif request.spawn and request.discard then deletePending(request)
                     elseif request.state == "record" then
@@ -761,7 +805,7 @@ function Spawn.Tick()
                             OPLastSelectedObjectData = record.raw
                             local adopted = EditMode.AdoptSpawn(record.spawn,record.entry,record.x,record.y,record.z,
                                 nil,not request.selectionOnly,request.owner,record,true)
-                            if adopted == false then request.discard=true; return end
+                            if adopted == false then markDiscard(request, "the new object could not be picked up."); return end
                             -- Both hosts enqueue one shared ADOPT event for this handoff.
                             local outbound = EditMode.Session.outbound
                             request.adoption = outbound[#outbound]
@@ -780,7 +824,7 @@ function Spawn.Tick()
                                 uncertain(request,"the copy was made but couldn't be picked up. It was left where it is.")
                             else
                                 warn("the new object could not be picked up. Cancelling this placement.")
-                                request.discard=true
+                                markDiscard(request, "the new object could not be picked up.")
                             end
                         end
                     elseif request.state == "acquiring" then
@@ -809,17 +853,17 @@ function Spawn.Tick()
                                 EditMode.Feedback.Info("Replaced grab placement object with "..name..". Previous object not placed.")
                             end
                         elseif GetTime()-request.adoptAt > 10 then
-                            request.discard=true
+                            markDiscard(request, "the object could not enter Grab.")
                             warn("the object could not enter Grab. Cancelling this placement.")
                         end
                     elseif request.state == "carrying" and EPSILON_EDIT_MODE_CARRYACTIVE ~= 1 then
-                        request.discard=true
+                        markDiscard(request, "the placement was cancelled.")
                     elseif request.state == "unknown" and GetTime()-(request.unknownAt or request.started) > IDENTITY_WAIT then
                         -- Nothing can identify the created object now; stop holding later spawns.
                         cancelHide(request)
                         notifyResult(request, false, {"Couldn't find the new object. Check the world before spawning again."}, request.operation)
                         warnRequest(request,"couldn't find the new object. Check the world before spawning again.")
-                        clear(request)
+                        clear(request, false, "couldn't find the new object. Check the world before spawning again.")
                     end
                 end
             end
@@ -944,7 +988,7 @@ function Spawn.Request(command, request)
         (request.sourceSpawn and current.spawn == request.sourceSpawn and not current.discard))
     request.replacement = previous ~= nil or (current ~= nil and not keepSource)
     Spawn.next = request -- Publish first, so callbacks may safely issue a newer request.
-    if current and not keepSource then current.discard = true end
+    if current and not keepSource then markDiscard(current, "replaced by a newer Spawn with Grab request before placement.") end
     finishUnsent(previous,"Replaced by a newer Spawn with Grab request before placement.")
     Spawn.Tick()
     return true
@@ -972,9 +1016,9 @@ function Spawn.Interrupt(reason)
     local request=Spawn.current
     if request and not request.released then
         if request.spawn and placedOperation(request) then
-            cancelHide(request);journal(nil);clear(request)
+            cancelHide(request);journal(nil);clear(request, true)
         else
-            request.discard=true
+            markDiscard(request, reason or "placement cancelled.")
             if request.hideSeq then _G[PREFIX.."SPAWNHIDE_DISCARDSEQ"]=request.hideSeq end
             if request.operation and EditMode.InteractionLifecycle then
                 EditMode.InteractionLifecycle.CancelOperation(request.operation,reason)
@@ -1008,7 +1052,9 @@ function Spawn.OnDeleted(spawn, context)
         end
         if request.hideSeq then _G[PREFIX.."SPAWNHIDE_DELETESEQ"] = request.hideSeq end
         cancelHide(request)
-        journal(nil); clear(request)
+        -- Placed already: the drop was committed before the object was deleted.
+        local placed = type(request.onEnd) == "function" and placedOperation(request) ~= nil
+        journal(nil); clear(request, placed, request.discardReason or "the object was deleted before it was placed.")
     end
 end
 
@@ -1021,7 +1067,7 @@ function Spawn.DiscardOnDelete(spawn)
     if not (spawn and request and request.spawn == spawn and not request.selectionOnly and not request.released
         and validContext(request) and (request.state == "acquiring" or request.state == "carrying")) then return false end
     if placedOperation(request) then return false end
-    request.discard = true
+    markDiscard(request, "the object was deleted before it was placed.")
     if request.hideSeq then _G[PREFIX.."SPAWNHIDE_DISCARDSEQ"] = request.hideSeq end
     Spawn.Tick()
     return true

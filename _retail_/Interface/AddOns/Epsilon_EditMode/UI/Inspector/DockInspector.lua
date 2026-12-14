@@ -681,7 +681,7 @@ function Inspector.CaptureGroupSelection(state)
         return nil,"Wait for the current edit to finish before making a group."
     end
     if state.placing or state.carrying then return nil,"Finish placing or carrying the object first." end
-    if not session or state.multiCount<2 then return nil,"Select at least two ungrouped objects." end
+    if not session or state.multiCount<2 then return nil,"Select at least two objects." end
     if tonumber(EPSILON_EDIT_MODE_MULTIWORLD)~=session.world then return nil,"Waiting for the selection to update." end
     local context=EditMode.GetOperationContext()
     local captured={world=session.world,context=context,revision=tonumber(EPSILON_EDIT_MODE_MULTIREVISION) or 0,members={}}
@@ -693,7 +693,7 @@ function Inspector.CaptureGroupSelection(state)
         if not target or target.rejected or target.world~=session.world or target.context~=context or not target.guid then
             return nil,"Waiting for the selected objects to load."
         end
-        if target.isGroup then return nil,"Select individual ungrouped objects. Existing groups cannot be merged here." end
+        if target.isGroup then return nil,"Select individual objects. Existing groups cannot be merged here." end
         if target.spawn and pending and pending(target.spawn) then
             return nil,"Wait for the selected objects' pending edits to finish."
         end
@@ -724,22 +724,28 @@ function Inspector.GroupSelectionCurrent(captured)
     end
     return true
 end
-local function groupRecord(owner,record,group)
+-- A fresh server record of the captured member owner, read in its context and world.
+local function memberRecord(owner,record)
     return EditMode.ContextMatches(owner.context) and EditMode.Session.world==owner.world and record
         and record.spawn and record.spawn~="0" and (not owner.spawn or record.spawn==owner.spawn)
         and record.context==owner.context and not record.cached
         and EditMode.ObjectRecords.SameGuid(owner.guid,record.guid)
+end
+local function groupRecord(owner,record,group)
+    return memberRecord(owner,record)
         and record.groupLeader~=nil and tostring(record.groupLeader)==tostring(group or "0")
 end
+-- The leader of the group a record says its object is in, or nil for none.
+local function leaderOf(record)
+    local id=record and record.groupLeader~=nil and tostring(record.groupLeader)
+    return id and id~="0" and id or nil
+end
 -- What Make a group says for a capture of count members, grouped of them already in a group, the
--- first of those named first.
+-- first of those named first. Members in other groups leave them (Inspector.MakeGroup), so they
+-- only change the help text: grouped and first come back after the answer.
 local function groupAnswer(count,grouped,first)
-    if count<2 then return false,"Select at least two ungrouped objects." end
-    if first then
-        return false,first.." already belongs to a group"..(grouped>1 and (" (as do "..(grouped-1).." more)") or "")
-            ..". Select only ungrouped objects."
-    end
-    return true
+    if count<2 then return false,"Select at least two objects." end
+    return true,nil,grouped or 0,first
 end
 function Inspector.CanGroup(captured)
     if Inspector.groupRequest then return false,"Waiting for the group operation to finish." end
@@ -867,16 +873,19 @@ function Inspector.RefreshCanGroup(state)
 end
 function Inspector.GroupHelp()
     local captured,reason=Inspector.CaptureGroupSelection()
-    if captured then local allowed;allowed,reason=Inspector.CanGroup(captured) end
-    return (reason and (reason.."\n\n") or "")
-        .."The first selected object leads the group. Object details are checked before grouping. Only ungrouped objects can be added. This clears Undo history."
-end
-function Inspector.MakeGroup()
-    local captured,reason=Inspector.CaptureGroupSelection()
-    local allowed,why=Inspector.CanGroup(captured)
-    if not allowed or not Inspector.GroupSelectionCurrent(captured) then
-        EditMode.Feedback.Warning(reason or why or "The selection changed. Try again.");return false
+    local grouped
+    if captured then local allowed;allowed,reason,grouped=Inspector.CanGroup(captured) end
+    if not reason and grouped and grouped>0 then
+        reason=grouped==1 and "1 selected object is in another group." or (grouped.." selected objects are in other groups.")
     end
+    return (reason and (reason.."\n\n") or "")
+        .."The first selected object leads the new group. Objects already in other groups leave them; those groups keep their other members. This clears Undo history."
+end
+local regroup
+-- Every member ungrouped: one GroupAdd, the first member leading. A member the server reads in a
+-- group turns this into the regroup plan before anything changes, unless settled: the plan has just
+-- read every member ungrouped.
+local function single(captured,settled)
     local members=captured.members;local leader=members[1];local marker={capture=captured,added=0};Inspector.groupRequest=marker
     EPSILON_EDIT_MODE_MULTIBUSY=1
     local function barrier()
@@ -906,6 +915,9 @@ function Inspector.MakeGroup()
             -- Keep the lease until that handoff; a newer selection owns itself.
             EditMode.GroupEditing.Select(true,leader.spawn,false,{replaceSelection=true,
                 valid=function() return Inspector.GroupSelectionCurrent(captured) end})
+        elseif marker.regroup and not marker.mutationStarted then
+            if Inspector.GroupSelectionCurrent(captured) then regroup(captured)
+            else EditMode.Feedback.Warning("The selection changed. Try again.") end
         else EditMode.Feedback.Warning((marker.added>0 and ("Added "..marker.added.." objects before stopping. ") or "")..(plainReason(why) or "The group could not be made.")) end
     end
     local targets={};for i,m in ipairs(members) do targets[i]={spawn=m.spawn,guid=m.guid} end
@@ -914,7 +926,9 @@ function Inspector.MakeGroup()
             or #snapshot.records~=#members then return false end
         for i,r in ipairs(snapshot.records) do
             if not groupRecord(members[i],r) then
-                marker.reason="An object changed or left its group. Select them again.";return false
+                if not settled and memberRecord(members[i],r) and leaderOf(r) then marker.regroup=true
+                else marker.reason="An object changed or left its group. Select them again." end
+                return false
             end
             members[i].spawn=r.spawn;members[i].record=r
         end
@@ -931,6 +945,319 @@ function Inspector.MakeGroup()
         elseif status=="rejected" or status=="cancelled" then finish(false,marker.reason or tx.reason) end
     end)
     marker.operation=op;if not op then finish(false,why) end;return op~=nil
+end
+
+-- Regrouping (Make a group with members in other groups). The server moves no object from one
+-- group to another and refuses a GroupAdd naming a grouped object, so those objects leave their
+-- groups first, and the groups keep their other members. Everything is read and shown for
+-- confirmation before anything changes. Then, in order: a group that keeps members but loses its
+-- selected leader hands the lead to a loaded member that is not selected (one GroupPromote each);
+-- every selected object but the leaders that stay alone leaves its group (one GroupRemove for all
+-- of them); and the selection joins its first object's new group (GroupAdd). No group is cleared:
+-- the server tells no group's full size (its group reads list loaded members only), and a group
+-- ends by itself when its last other member leaves, which never touches members that are not
+-- loaded. Each step reads the objects it names again and checks who leads them, in the same
+-- phase and map; the selection itself may change meanwhile. A step that does not go through
+-- stops the run and says what already changed.
+local changedSelection="The selection changed. Try again."
+local function plural(n,one,many) return n==1 and ("1 "..one) or (n.." "..many) end
+local function sentence(text)
+    text=tostring(text or "")
+    if text=="" or text:find("[%.!?]$") then return text end
+    return text.."."
+end
+local function nameOf(record,fallback) return clean(EditMode.ObjectRecords.Name(record,fallback)) end
+local function exactRef(record) return {spawn=record.spawn,guid={unpack(record.guid)}} end
+local function sameObject(a,b)
+    return a and b and a.spawn==b.spawn and EditMode.ObjectRecords.SameGuid(a.guid,b.guid)
+end
+local function distanceSquared(a,b)
+    if not a or not b or type(a.x)~="number" or type(b.x)~="number" then return 0 end
+    local dx,dy,dz=a.x-b.x,(a.y or 0)-(b.y or 0),(a.z or 0)-(b.z or 0)
+    return dx*dx+dy*dy+dz*dz
+end
+local function groupsChanged()
+    local actions=EditMode.InspectorActions
+    if actions and actions.InvalidateGroups then actions.InvalidateGroups() end
+end
+-- Whether the selection still holds exactly the captured objects, by identity, in any order and
+-- whatever its revision and generations are now.
+local function sameObjects(captured)
+    local session=EditMode.Session
+    local count=tonumber(EPSILON_EDIT_MODE_MULTICOUNT)
+    if not session or not EditMode.ContextMatches(captured.context) or session.world~=captured.world
+        or count~=#captured.members then return false end
+    local wanted={}
+    for _,m in ipairs(captured.members) do wanted[table.concat(m.guid,":")]=true end
+    for i=1,count do
+        local generation=tonumber(_G[memberGeneration[i]])
+        local target=generation and session.targets[generation]
+        if not target or target.rejected or target.isGroup or not target.guid then return false end
+        local key=table.concat(target.guid,":")
+        if not wanted[key] then return false end
+        wanted[key]=nil
+    end
+    return next(wanted)==nil
+end
+-- One read: callback(snapshot) for a confirmed read while marker still holds the group request.
+-- Anything else ends with stop and the reason.
+local function planRead(marker,options,stop,callback)
+    local query,why=EditMode.ObjectEditing.Query(options,function(snapshot,status,reason,final)
+        if Inspector.groupRequest~=marker then return end
+        if status=="confirmed" and snapshot and snapshot.records then callback(snapshot);return end
+        if status=="unknown" and not final then return end
+        stop(plainReason(reason) or "Couldn't read the selected objects. Try again.")
+    end)
+    if not query then stop(plainReason(why) or "Couldn't read the selected objects. Try again.") end
+end
+-- A group as the confirmation names it, with how many selected objects leave it and what happens
+-- to the rest. A size the server gave (g.total) is named; otherwise only the loaded members are known.
+local function describe(g)
+    local who=g.leaderRecord or (EditMode.Session.observations or {})[g.id]
+    local text=(who and (nameOf(who,g.id).."'s group") or ("the group led by "..g.id)).." ("
+    local n=g.selected
+    if g.leader and not g.heir then return text.."all "..n..(g.total and ", it ends)" or " here)") end
+    text=text..n..(g.total and (" of "..g.total) or " of them")
+    if g.heir then return text..", the rest stay grouped under "..nameOf(g.heir,g.heir.spawn)..")" end
+    if not g.total then return text..")" end
+    return text..(g.total-n<=1 and ", it ends)" or ", the rest stay grouped)")
+end
+local function runRegroup(captured,plan)
+    local members=captured.members;local leader=members[1]
+    local marker={capture=captured,left=0,led=0};Inspector.groupRequest=marker;EPSILON_EDIT_MODE_MULTIBUSY=1
+    -- Steps check the objects they name, not the selection: only leaving this phase or map stops them.
+    local function current()
+        return Inspector.groupRequest==marker and EditMode.ContextMatches(captured.context)
+            and EditMode.Session.world==captured.world
+    end
+    local function barrier()
+        if marker.barrier or Inspector.groupRequest~=marker then return end
+        marker.barrier=true;EditMode.History:Invalidate("History cleared after making a group.")
+    end
+    local function release() Inspector.groupRequest=nil;EPSILON_EDIT_MODE_MULTIBUSY=0 end
+    -- tail: what to do next, after the reason.
+    local function stop(why,context,tail)
+        if Inspector.groupRequest~=marker then return end
+        release()
+        local done=marker.left>0 and plural(marker.left,"object left its group","objects left their groups")
+            or marker.led>0 and plural(marker.led,"group got a new leader","groups got new leaders")
+        if not EditMode.ContextMatches(captured.context) or EditMode.Session.world~=captured.world then
+            why="You left this phase or map before it finished."
+        end
+        why=sentence(plainReason(why,context,done and true or nil) or "The group could not be made.")
+        if done then why="Stopped after "..done..". "..why.." "..(tail or "Select them and Make a group again to finish.") end
+        EditMode.Feedback.Warning(why)
+    end
+    local nextStep
+    -- One step: check(records) judges its fresh read (and may name the reason it refuses),
+    -- done(tx) follows its confirmation and partial(tx) counts what a step sent in parts changed
+    -- before it stopped.
+    local function send(targets,options,check,done,partial)
+        marker.reason,marker.tail=nil,nil
+        options.validate=function(snapshot)
+            if not current() then return false end
+            if check(snapshot and snapshot.records or {}) then return true end
+            marker.reason=marker.reason or "An object changed or left its group. Select them again.";return false
+        end
+        local op,why=EditMode.ObjectEditing.Edit(targets,options,function(tx,status)
+            if Inspector.groupRequest~=marker then return end
+            if status=="confirmed" then barrier();groupsChanged();done(tx);return end
+            if status=="applied" then barrier();return end
+            if status=="unknown" and not tx.finished then
+                barrier()
+                if not marker.warned then marker.warned=true;EditMode.Feedback.Warning("Still waiting for the server to make the group.") end
+                return
+            end
+            local sent=(tx.confirmedCount or 0)>0
+            if partial and sent then partial(tx) end
+            if status=="unknown" or sent then barrier();groupsChanged() end
+            if status=="unknown" then stop("The server did not confirm the change. Check the objects in the world.");return end
+            local reason=marker.reason or tx.reason
+            if sent and type(reason)=="string" then reason=reason:gsub("^Only %d+ objects changed%. ","") end
+            stop(reason,tx,marker.tail)
+        end)
+        if not op then stop(why) end
+    end
+    local function promote(g)
+        local heir=g.heir
+        send({targets={exactRef(heir)}},{action="GroupPromote"},function(records)
+            return #records==1 and sameObject(records[1],heir) and leaderOf(records[1])==g.id
+        end,function() marker.led=marker.led+1;nextStep() end)
+    end
+    -- The selected objects leaving their groups, across all of them in one edit (sent in parts past
+    -- one request's limit). After a promotion its group's objects follow the new leader.
+    local function remove()
+        local list=plan.remove;local targets={}
+        for i,item in ipairs(list) do targets[i]=exactRef(item.record) end
+        send({targets=targets},{action="GroupRemove"},function(records)
+            if #records~=#list then return false end
+            for i,item in ipairs(list) do
+                if not sameObject(records[i],item.record) or leaderOf(records[i])~=item.leader then return false end
+            end
+            return true
+        end,function() marker.left=marker.left+#list;nextStep() end,
+        function(tx) marker.left=marker.left+tx.confirmedCount end)
+    end
+    local function add()
+        local targets={};for i,m in ipairs(members) do targets[i]={spawn=m.spawn,guid=m.guid} end
+        local function join(baseline)
+            send({targets=targets,baseline=baseline},{action="GroupAdd"},function(records)
+                if #records~=#members then return false end
+                for i,r in ipairs(records) do
+                    if not groupRecord(members[i],r) then
+                        -- A selected leader whose other loaded members all left still leads members that
+                        -- are not loaded here.
+                        local g=plan.alone[r.spawn]
+                        if g and memberRecord(members[i],r) and leaderOf(r)==r.spawn then
+                            marker.reason=nameOf(r,r.spawn).." still leads objects of its group that aren't loaded here."
+                            marker.tail="Come closer to them, or select that whole group, and Make a group again."
+                        end
+                        return false
+                    end
+                    members[i].spawn,members[i].record=r.spawn,r
+                end
+                return true
+            end,function(tx)
+                release()
+                local valid=#(tx.records or {})==#members
+                for i,r in ipairs(tx.records or {}) do
+                    if not members[i] or r.spawn~=members[i].spawn or tostring(r.groupLeader)~=leader.spawn then valid=false end
+                end
+                if not valid then EditMode.Feedback.Warning("The group readback differed. Refresh before editing.");return end
+                EditMode.Feedback.Info("Made a group led by "..nameOf(leader.record,leader.spawn)..". Group creation cannot be undone.")
+                -- The new group replaces the selection only while it still holds these objects.
+                if sameObjects(captured) then
+                    EditMode.GroupEditing.Select(true,leader.spawn,false,{replaceSelection=true,
+                        valid=function() return sameObjects(captured) end})
+                end
+            end)
+        end
+        local W=EditMode.ObjectServiceWire
+        if #members<=(W and W.MaxTargets or 256) then join();return end
+        -- Past one request the members join as a set, checked against the records the editor holds,
+        -- which the steps above changed: they are read again first.
+        planRead(marker,{targets=targets},stop,function(snapshot) join(snapshot.records) end)
+    end
+    local steps={}
+    for _,g in ipairs(plan.promote) do steps[#steps+1]=function() promote(g) end end
+    if #plan.remove>0 then steps[#steps+1]=remove end
+    local index=0
+    nextStep=function()
+        if Inspector.groupRequest~=marker then return end
+        index=index+1
+        local step=steps[index]
+        if step then step() else add() end
+    end
+    nextStep()
+end
+-- Reads every member, then each group whose leader is selected for a member to lead it on, and asks
+-- to confirm the plan. Nothing changes until the player accepts.
+regroup=function(captured)
+    local members=captured.members
+    local marker={capture=captured,planning=true};Inspector.groupRequest=marker;EPSILON_EDIT_MODE_MULTIBUSY=1
+    local function release()
+        if Inspector.groupRequest==marker then Inspector.groupRequest=nil;EPSILON_EDIT_MODE_MULTIBUSY=0 end
+    end
+    local function stop(why)
+        if Inspector.groupRequest~=marker then return end
+        release();EditMode.Feedback.Warning(why)
+    end
+    local targets={};for i,m in ipairs(members) do targets[i]={spawn=m.spawn,guid=m.guid} end
+    planRead(marker,{targets=targets,includeGroupSummary=true},stop,function(snapshot)
+        local records=snapshot.records
+        if #records~=#members or not Inspector.GroupSelectionCurrent(captured) then stop(changedSelection);return end
+        local groups,byId,selected={},{},{}
+        for i,r in ipairs(records) do
+            if not memberRecord(members[i],r) then stop(changedSelection);return end
+            members[i].spawn,members[i].record=r.spawn,r;selected[r.spawn]=true
+            local id=leaderOf(r)
+            if id then
+                local g=byId[id]
+                if not g then g={id=id,members={}};byId[id]=g;groups[#groups+1]=g end
+                g.members[#g.members+1]=i
+                if r.spawn==id then g.leader=i;g.leaderRecord=r end
+                if type(r.groupCount)=="number" and r.groupCount>=1 then g.total=r.groupCount end
+            end
+        end
+        if #groups==0 then release();single(captured,true);return end
+        local function propose()
+            local plan={promote={},remove={},alone={}}
+            local leaving=0
+            for _,g in ipairs(groups) do
+                g.selected=#g.members;leaving=leaving+g.selected
+                local expected=g.id
+                if g.heir then
+                    plan.promote[#plan.promote+1]=g;expected=g.heir.spawn
+                elseif g.leader then
+                    -- Every loaded member is selected. A leader selected alone, or one whose group the
+                    -- server says is larger, still leads members that are not loaded here.
+                    if g.selected==1 or (g.total and g.total>g.selected) then
+                        stop(nameOf(g.leaderRecord,g.id).." leads a group whose other members aren't loaded here."
+                            .." Come closer to them, or select that whole group.")
+                        return
+                    end
+                    -- Its other members leave; the group ends with the last of them.
+                    plan.alone[g.id]=g
+                end
+                for _,i in ipairs(g.members) do
+                    if members[i].spawn~=g.id or g.heir then
+                        plan.remove[#plan.remove+1]={record=members[i].record,leader=expected}
+                    end
+                end
+            end
+            local names={}
+            for k,g in ipairs(groups) do if k<=2 then names[k]=describe(g) end end
+            local list=names[1]
+            if #groups==2 then list=names[1].." and "..names[2]
+            elseif #groups>2 then list=names[1]..", "..names[2].." and "..(#groups-2).." more" end
+            local first=members[1]
+            local message="These "..#members.." objects become one group led by "..nameOf(first.record,first.spawn)..". "
+                ..(leaving==#members and "All" or leaving).." of them leave "..(#groups==1 and "their group" or "their groups")
+                .." first: "..list..". This can't be undone and clears Undo history."
+            release()
+            local prompt=EditMode.BarMenus and EditMode.BarMenus.Prompt
+            if not prompt then EditMode.Feedback.Warning("The group could not be made.");return end
+            prompt("Make a group",message,nil,function()
+                if Inspector.groupRequest then EditMode.Feedback.Warning("Waiting for the group operation to finish.");return end
+                if InCombatLockdown() then EditMode.Feedback.Warning("You can't group objects in combat.");return end
+                if not Inspector.GroupSelectionCurrent(captured) then EditMode.Feedback.Warning(changedSelection);return end
+                runRegroup(captured,plan)
+            end,{acceptText="Make group"})
+        end
+        local index=0
+        local function nextGroup()
+            if Inspector.groupRequest~=marker then return end
+            index=index+1
+            local g=groups[index]
+            if not g then return propose() end
+            -- Only a group losing its selected leader is read: for a loaded member to lead it on.
+            if not g.leader then return nextGroup() end
+            planRead(marker,{group=g.id,includeGroupSummary=true},stop,function(group)
+                local best,bestDistance
+                for _,r in ipairs(group.records) do
+                    if r.spawn and r.guid and not selected[r.spawn] and leaderOf(r)==g.id then
+                        local d=distanceSquared(g.leaderRecord,r)
+                        if not best or d<bestDistance then best,bestDistance=r,d end
+                    end
+                end
+                g.heir=best
+                nextGroup()
+            end)
+        end
+        nextGroup()
+    end)
+    return true
+end
+function Inspector.MakeGroup()
+    local captured,reason=Inspector.CaptureGroupSelection()
+    local allowed,why=Inspector.CanGroup(captured)
+    if not allowed or not Inspector.GroupSelectionCurrent(captured) then
+        EditMode.Feedback.Warning(reason or why or "The selection changed. Try again.");return false
+    end
+    for _,m in ipairs(captured.members) do
+        if leaderOf(m.record) then return regroup(captured) end
+    end
+    return single(captured)
 end
 local lifecycle=CreateFrame("Frame")
 local whenAwake = EditMode.WhenAwake or function(fn) fn() end

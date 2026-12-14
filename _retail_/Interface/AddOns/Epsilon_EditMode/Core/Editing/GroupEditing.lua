@@ -202,6 +202,7 @@ local function FinishSelection(request, message, context)
     Groups.request = nil
     if EditMode.SetPendingAdoption then EditMode.SetPendingAdoption(false, request.owner) end
     if message and not request.quiet then Feedback.Error(plainReason(message, context)) end
+    if message and request.onFailed then request.onFailed() end
 end
 
 -- A Nearby group count describes saved membership, whereas a group read returns
@@ -344,7 +345,7 @@ function Groups.Select(asGroup, leader, nearestSelection, options)
     -- options.carry hands the adopted group straight to Grab (a blueprint Spawn with Grab picks up).
     local request={context=EditMode.GetOperationContext(),owner=token,startedAt=GetTime(),asGroup=asGroup,
         initialSpawn=spawn,expectedSpawn=spawn,carry=asGroup and options and options.carry and true or nil,
-        quiet=quiet}
+        quiet=quiet,onFailed=options and options.onFailed}
     Groups.request=request
     -- Reading the leader changes OPLastSelectedObjectData before the group ACK.
     -- Hold the current native intent until the explicit group adoption completes;
@@ -402,6 +403,11 @@ function Groups.Select(asGroup, leader, nearestSelection, options)
     local function selectSnapshot(snapshot)
         request.snapshot,request.transaction=snapshot,nil
         request.record=snapshot.records[1]; request.expectedRecord=request.record
+        -- options.landing: a reselect takes only a record it accepts (Groups.ReselectLeft).
+        if options and options.landing and not options.landing(request.record) then
+            FinishSelection(request, "The group is out of view range.")
+            return
+        end
         complete({observation=request.record},"confirmed")
     end
     local querySelection
@@ -471,6 +477,27 @@ function Groups.RestoreOnEnter()
     end
 end
 
+-- The DLL's GROUPLEFTSEQ: the selected saved group's objects left the client with no edit of ours
+-- out. A .gob group turn, move or scale respawns every member under a new GUID and sends no record
+-- to follow, so the group is selected again by its leader, without a message. Only a new incarnation
+-- of the leader is taken: the server still naming the old GUID means the group left view range, and
+-- the selection is dropped instead, as is one whose read fails or does not finish. The DLL asks once
+-- per selection, and only for a group the client held, so this never repeats for one departure.
+function Groups.ReselectLeft(generation)
+    local session = EditMode.Session
+    local token = EditMode.GetSelectionToken()
+    local target = session and session.targets[token]
+    if generation ~= token or not target or not target.isGroup or not target.spawn then return false end
+    -- A selection already under way decides; the DLL drops this one after its wait if it stays.
+    if Groups.request then return false end
+    local oldGuid = target.guid
+    local function drop() if EditMode.GetSelectionToken() == token then EditMode.DropSelection() end end
+    local request = Groups.Select(true, target.spawn, false, {quiet = true, onFailed = drop,
+        landing = function(record) return record and record.guid and not Records.SameGuid(record.guid, oldGuid) end})
+    if not request then drop(); return false end
+    return true
+end
+
 function Groups.Interrupt(reason)
     local request=Groups.request
     if not request then return end
@@ -531,7 +558,7 @@ function Groups.Tick()
     elseif not request.confirmed and GetTime()-request.startedAt > 60 then
         -- Backstop only: the selection's reads and commands normally retire well before this.
         Groups.Interrupt("Group selection timed out.")
-        Feedback.Error("The group selection did not complete. Select the group again.")
+        if not request.quiet then Feedback.Error("The group selection did not complete. Select the group again.") end
     end
 end
 

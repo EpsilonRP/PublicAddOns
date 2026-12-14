@@ -91,6 +91,9 @@ function S.Copy(pasteAfter)
         -- Temporary selections keep the last member as primary, matching native order.
         local primary=source.members[capture.isGroup and 1 or #source.members]
         source.spawn,source.entry,source.name=primary.spawn,primary.entry,primary.name
+        -- What pastes it in another phase, on another map or out of range (Clipboard:Snapshot).
+        source.snapshot=C.Snapshot and C:Snapshot(records) or nil
+        source.map=source.snapshot and source.snapshot.map or (C.CurrentMap and C.CurrentMap())
         C.source=source;C.pendingCopyGen=nil
         if PlaySound then PlaySound(856) end
         E.Feedback.Success(("Copied %d objects"):format(#source.members))
@@ -386,6 +389,110 @@ function S.DiscardOnDelete(status,spawn,revision)
     if spawn and S.discards[E.GetOperationContext().."|"..spawn] then return true end
     return false
 end
+-- Removes copies a paste made but could not finish, as a cancelled carry removes them.
+function S.RemoveCopies(records)
+    local copies,set={},{}
+    for _,record in ipairs(records or {}) do
+        if record.spawn and not set[record.spawn] then
+            set[record.spawn]=true;copies[#copies+1]={spawn=record.spawn,entry=tonumber(record.entry)}
+        end
+    end
+    if #copies==0 then return end
+    discard({copies=copies,set=set,leader=copies[1].spawn,context=E.GetOperationContext(),world=E.Session.world})
+end
+
+-- Hands a paste's copies (records, in the copy's order: a saved group's leader first) to the
+-- selection once the paste has let go of them: on the cursor, or selected where they stand at the
+-- copied location (inPlace). A saved group's copies made from a snapshot are grouped first.
+local function adoptGroup(transaction,records,inPlace)
+    local leader=records[1]
+    E.Session:SendEvent("ADOPT",{OWNERGEN=transaction.ownerToken,WORLD=transaction.world,
+        spawn=leader.spawn,guid=leader.guid,GROUP=1,CARRY=inPlace and 0 or 1})
+    if inPlace then refreshBehavior()
+    else
+        if E.History and E.History.MarkCarried then E.History:MarkCarried(records) end
+        S.WatchCarry(records,{group=true})
+    end
+    E.Feedback.Success(inPlace and "Pasted group at the copied location" or "Pasted group. Click to place")
+end
+local function publish(records)
+    -- One bulk publication: the clipboard and delete-undo caches settle once at its end.
+    if E.ObjectEditing.PublishAll then E.ObjectEditing.PublishAll(records)
+    else for _,r in ipairs(records) do E.ObjectEditing.Publish(r) end end
+end
+function S.HandOff(transaction,records,inPlace)
+    local C=E.Clipboard
+    local source=transaction.source
+    if transaction.detached or not (E.IsEditMode() or E.LiteMode.IsToolsActive()) then return end
+    if not current(transaction) then
+        E.Feedback.Info((inPlace and "Pasted %d objects. The selection changed during the paste, so they were not selected."
+            or transaction.fromSnapshot and "Pasted %d objects. The selection changed during the paste, so they were not picked up."
+            or "Pasted %d objects on top of the originals. The selection changed during the paste, so they were not picked up.")
+            :format(#records))
+        return
+    end
+    -- Selection controls require Select behavior during the incremental handoff.
+    EPSILON_EDIT_MODE_CLICKNONE,EPSILON_EDIT_MODE_PAINTPICK,EPSILON_EDIT_MODE_GRABMODE=0,0,0
+    EPSILON_EDIT_MODE_TINTMODE,EPSILON_EDIT_MODE_DELETEMODE=0,0
+    if E.PaintBehavior then E.PaintBehavior.Arm(false) end
+    publish(records)
+    if source.isGroup then
+        local leader,grouped=records[1],true
+        for _,r in ipairs(records) do grouped=grouped and r.groupLeader==leader.spawn end
+        if grouped then adoptGroup(transaction,records,inPlace);return end
+        if not transaction.fromSnapshot then warn("Copies were created, but the new group membership is unconfirmed.");return end
+        -- Created one by one, the copies join a group of their own, led by the leader's copy, before
+        -- they are picked up. Joining can recreate a copy, so each one's identity comes from the reply.
+        local grouping=E.ObjectEditing.GroupCopies
+        local settled=false
+        C.adopting=transaction
+        local function joined(list)
+            if settled then return end
+            settled=true
+            if C.adopting~=transaction then return end
+            C.adopting=nil
+            if transaction.detached then return end
+            if not current(transaction) then
+                E.Feedback.Info(("Pasted %d objects. The selection changed during the paste, so they were not picked up."):format(#records))
+                return
+            end
+            if list then
+                local bySpawn={}
+                for _,r in ipairs(list) do if r.spawn then bySpawn[r.spawn]=r end end
+                local members={}
+                for i,r in ipairs(records) do members[i]=bySpawn[r.spawn] or r end
+                publish(members)
+                adoptGroup(transaction,members,inPlace)
+                return
+            end
+            -- They stay loose (GroupCopies said why): handed on like copies of a selection.
+            S.HandOffSelection(transaction,records,inPlace)
+        end
+        if not (grouping and grouping(records,joined)) then joined(nil) end
+        return
+    end
+    S.HandOffSelection(transaction,records,inPlace)
+end
+-- Temporary selections wait for every copied member before starting a carry.
+function S.HandOffSelection(transaction,records,inPlace)
+    local C,A=E.Clipboard,E.InspectorActions
+    C.adopting=transaction
+    local started=A.BeginAdoption(records,transaction,function(success)
+        if C.adopting~=transaction then return end
+        if success and inPlace then
+            C.adopting=nil;refreshBehavior()
+            E.Feedback.Success(("Pasted %d objects at the copied location"):format(#records))
+        elseif success then
+            -- The paste stays adopting until its pickup is requested.
+            handoff={transaction=transaction,records=records,context=transaction.context,world=transaction.world,
+                revision=tonumber(EPSILON_EDIT_MODE_MULTIREVISION) or 0,count=#records,stage="ready",at=GetTime()}
+            S.lastHandoff=handoff
+            S.PumpHandoff()
+        else C.adopting=nil;warn("Copies were created, but their selection handoff was cancelled.") end
+    end)
+    transaction.adoption=A.adoption
+    if not started then C.adopting=nil;warn("Copies were created, but are not available for selection yet.") end
+end
 
 local driver=(E.DriverFrame or CreateFrame)("Frame")
 driver:SetScript("OnUpdate",function(_,elapsed)
@@ -406,7 +513,7 @@ function S.Grab()
 end
 -- inPlace leaves the copies selected where they were copied from, instead of on the cursor.
 function S.Paste(inPlace)
-    local C,A=E.Clipboard,E.InspectorActions
+    local C=E.Clipboard
     local source=C.source
     if #source.members>limit() then return warn(("This selection has more than %d objects, the most Edit Mode can select at once."):format(limit())) end
     local transaction={source=source,context=E.GetOperationContext(),world=E.Session.world,
@@ -425,9 +532,16 @@ function S.Paste(inPlace)
     -- members stand in for a whole read first, and each chunk's read must still name its sources.
     local query=source.isGroup and {group=source.spawn} or {targets=targets}
     if not source.isGroup and #targets>E.ObjectServiceWire.MaxTargets then query.records=source.members end
+    -- Originals that no longer match the copy (moved, replaced, or a group whose loaded members
+    -- changed) let a portable copy paste from its snapshot instead (Clipboard:FallBack).
+    local function changed(same)
+        if not same and current(transaction) then transaction.sourcesChanged=true end
+        return same
+    end
     transaction.operation=E.ObjectEditing.Edit(query,
         {action="Copy",fields=source.isGroup and 0 or 7,common=source.isGroup,
-            values=source.isGroup and {{}} or values,baselineMatches=sameSource,validate=function(snapshot)
+            values=source.isGroup and {{}} or values,baselineMatches=function(r,m) return changed(sameSource(r,m)) end,
+            validate=function(snapshot)
             if C.paste~=transaction or transaction.detached or InCombatLockdown() then return false end
             -- Until copies exist, the selection must be the one Paste was pressed with. A chunked
             -- paste with confirmed copies finishes even if the selection changes meanwhile, rather
@@ -435,10 +549,11 @@ function S.Paste(inPlace)
             local operation=transaction.operation
             local started=operation and (operation.confirmedCount or 0)>0
             if not (current(transaction) or started and sameContext(transaction)) then return false end
-            return sameSources(source,snapshot.records)
+            return changed(sameSources(source,snapshot.records))
         end},function(operation,status)
             if C.paste~=transaction then return end
             transaction.operation=operation
+            if status=="applied" then transaction.applied=true end
             if status=="unknown" then
                 transaction.status="unknown"
                 if operation.finished and not operation.inFlight then
@@ -454,6 +569,7 @@ function S.Paste(inPlace)
                 end
                 return
             end
+            if status=="rejected" and C:FallBack(transaction,operation) then return end
             if status=="rejected" or status=="cancelled" then C:FailPaste(transaction,operation.reason);return end
             if status~="confirmed" then return end
             local records=operation.records or {}
@@ -473,52 +589,7 @@ function S.Paste(inPlace)
                 warn("The copies were made but couldn't all be selected. Check the world.");return
             end
             C.paste=nil;E.SetPendingAdoption(false,transaction.ownerToken)
-            if transaction.detached or not (E.IsEditMode() or E.LiteMode.IsToolsActive()) then return end
-            if not current(transaction) then
-                E.Feedback.Info((inPlace and "Pasted %d objects. The selection changed during the paste, so they were not selected."
-                    or "Pasted %d objects on top of the originals. The selection changed during the paste, so they were not picked up.")
-                    :format(#records))
-                return
-            end
-            -- Selection controls require Select behavior during the incremental handoff.
-            EPSILON_EDIT_MODE_CLICKNONE,EPSILON_EDIT_MODE_PAINTPICK,EPSILON_EDIT_MODE_GRABMODE=0,0,0
-            EPSILON_EDIT_MODE_TINTMODE,EPSILON_EDIT_MODE_DELETEMODE=0,0
-            if E.PaintBehavior then E.PaintBehavior.Arm(false) end
-            -- One bulk publication: the clipboard and delete-undo caches settle once at its end.
-            if E.ObjectEditing.PublishAll then E.ObjectEditing.PublishAll(records)
-            else for _,r in ipairs(records) do E.ObjectEditing.Publish(r) end end
-            if source.isGroup then
-                local leader=records[1]
-                for _,r in ipairs(records) do
-                    if r.groupLeader~=leader.spawn then warn("Copies were created, but the new group membership is unconfirmed.");return end
-                end
-                E.Session:SendEvent("ADOPT",{OWNERGEN=transaction.ownerToken,WORLD=transaction.world,
-                    spawn=leader.spawn,guid=leader.guid,GROUP=1,CARRY=inPlace and 0 or 1})
-                if inPlace then refreshBehavior()
-                else
-                    if E.History and E.History.MarkCarried then E.History:MarkCarried(records) end
-                    S.WatchCarry(records,{group=true})
-                end
-                E.Feedback.Success(inPlace and "Pasted group at the copied location" or "Pasted group. Click to place")
-                return
-            end
-            -- Temporary selections wait for every copied member before starting a carry.
-            C.adopting=transaction
-            local started=A.BeginAdoption(records,transaction,function(success)
-                if C.adopting~=transaction then return end
-                if success and inPlace then
-                    C.adopting=nil;refreshBehavior()
-                    E.Feedback.Success(("Pasted %d objects at the copied location"):format(#records))
-                elseif success then
-                    -- The paste stays adopting until its pickup is requested.
-                    handoff={transaction=transaction,records=records,context=transaction.context,world=transaction.world,
-                        revision=tonumber(EPSILON_EDIT_MODE_MULTIREVISION) or 0,count=#records,stage="ready",at=GetTime()}
-                    S.lastHandoff=handoff
-                    S.PumpHandoff()
-                else C.adopting=nil;warn("Copies were created, but their selection handoff was cancelled.") end
-            end)
-            transaction.adoption=A.adoption
-            if not started then C.adopting=nil;warn("Copies were created, but are not available for selection yet.") end
+            S.HandOff(transaction,records,inPlace)
         end)
     if not transaction.operation and C.paste==transaction then C:FailPaste(transaction) end
     -- A large paste takes several seconds; say so, so it is not mistaken for a paste that did nothing.

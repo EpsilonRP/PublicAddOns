@@ -2460,12 +2460,12 @@ end
 -- (Utils\EventManager.lua:130-137) but only off SCENARIO_UPDATE / PLAYER_ENTERING_WORLD, which
 -- a same-map hop need not raise -- so the 1s ticker is the guarantee and the event is just the
 -- fast path. Both funnel through the same id comparison, so a double-fire wipes once.
+-- The copy on the clipboard stays: PasteClipboard decides where it can be pasted.
 local lastPhase = curPhase()
 local function CheckPhase()
     local p = curPhase()
     if p == lastPhase then return end
     lastPhase = p
-    EditMode.Clipboard.source = nil
     EditMode.Clipboard.paste = nil
     pendingAdoption = false
     EditMode.Clipboard.pendingCopyGen = nil
@@ -2631,7 +2631,7 @@ end
 -- Driver: publish ACTIVE from the selected mode, manage Lite, resolve clicks, commit transforms
 -- ========================================================================================
 local shownLight, shownLiteControls = nil, nil
-local lastDelSeq, lastUnselSeq = 0, 0
+local lastDelSeq, lastUnselSeq, lastGroupLeftSeq = 0, 0, 0
 -- Delete on new objects still on, or on their way to, the cursor (a paste's copies, a Spawn with
 -- Grab object) removes them as a cancel does: history stays as it was before they were made.
 -- A saved group's Delete asks the same in GroupEditing.Delete.
@@ -2922,6 +2922,16 @@ driver:SetScript("OnUpdate", function()
         end
     end
 
+    -- A selected saved group whose objects left the client with no edit of ours out (the DLL's
+    -- GROUPLEFTSEQ): a .gob group command respawned them under new GUIDs and sent nothing to follow.
+    local groupLeftSeq = EPSILON_EDIT_MODE_GROUPLEFTSEQ
+    if groupLeftSeq and groupLeftSeq ~= lastGroupLeftSeq then
+        lastGroupLeftSeq = groupLeftSeq
+        if (editMode or EditMode.LiteMode.IsToolsActive()) and EditMode.GroupEditing then
+            EditMode.GroupEditing.ReselectLeft(tonumber(EPSILON_EDIT_MODE_GROUPLEFTGEN) or 0)
+        end
+    end
+
     -- The native picker supplies identity only. Read the stored color through the object service.
     if EditMode.TintEyedropper then EditMode.TintEyedropper.Tick() end
     local eyeSeq = EPSILON_EDIT_MODE_EYEDROPSEQ
@@ -3154,5 +3164,385 @@ SlashCmdList.EPSILONEDITMODE = function(msg)
         " for vertex snapping. Verbs: snap, snapmode, snapgrid <n>, snapmult <0.25|0.5|1|2|4>, snaprot <deg>, vsnap, vsnaprad <px>.")
 end
 
-EditMode.API_VERSION = 1
+-- Public API for other addons ----------------------------------------------------------
+--
+-- Other addons reach Edit Mode as EpsilonEditModeAPI. Version 2 adds spawning, Grab placement and
+-- the snapping grid:
+--
+--   if EpsilonEditModeAPI and (EpsilonEditModeAPI.API_VERSION or 0) >= 2 then
+--       EpsilonEditModeAPI.SpawnObject({entry=123456, x=x, y=y, z=z, yaw=90}, function(ok, result)
+--           if ok then print("Spawned", result) else print(result) end
+--       end)
+--   end
+--
+-- Each call returns true, or false and a reason in plain words; bad input never raises an error.
+-- A callback runs once, when the outcome is known, and only after a call that returned true.
+--
+-- SpawnObject(spec, callback): spawns one object through Edit Mode's object service.
+--   spec.entry: a gameobject template entry, or spec.displayID: a display ID (either sign).
+--   spec.x, spec.y, spec.z: where, all three or none (none: at your character).
+--   spec.yaw, spec.pitch, spec.roll: degrees (yaw defaults to your facing, the others to 0).
+--   spec.scale: above 0, at most 50. spec.select = true: the new object becomes the selection.
+--   Outside Edit Mode the server selects it; inside it, Edit Mode does, as for a Catalogue spawn,
+--   unless the selection changed or another object is being placed meanwhile.
+--   callback(true, spawnID) once it exists (spawnID is a string, nil if the server named none),
+--   or callback(false, reason). At most 32 spawns from other addons wait for the server at once.
+-- PlaceWithGrab(spec, callback): spawns spec.entry or spec.displayID (spec.scale optional) and
+--   hands it to Grab, so the player places it with the mouse, as a Catalogue spawn with Grab new
+--   spawns on. It works whether or not the player turned that setting on. The player's Spawn turn
+--   and scale settings apply. A newer placement replaces one not yet placed, which is removed.
+--   callback(true, spawnID) once the object exists, or callback(false, reason). Without a
+--   callback, Grab tells the player what went wrong. Then exactly one of these runs, after the
+--   callback: spec.onPlaced(spawnID) once the player's click placed it, or spec.onCancelled(reason)
+--   when the placement ended any other way (cancelled, replaced, removed, the phase changed, or
+--   the spawn failed).
+-- GrabSelected(): picks up the selection with Grab, as the Grab key does.
+-- GetGridSettings(): a copy of the snapping settings (nil and a reason before they load):
+--   enabled (Snap on), type ("fixed" or "incremental"), stepMode ("static": steps you set, or
+--   "dynamic": steps follow the selection's size), stepScale (0.25, 0.5 or 1 of that size),
+--   perAxis (static: a step for each axis), step ({x, y, z} yards in use now), rotationStep
+--   (degrees), gridPosition ({x, y, z}) and gridRotation ({x, y, z} degrees) of the fixed grid.
+-- SetGridSettings(changes): changes only the fields given, with the same names. step is one
+--   number for every axis or {x, y, z}, from 0 to 50000; giving it makes the steps static unless
+--   stepMode = "dynamic" is given too. rotationStep is 0.1 to 180. gridPosition and gridRotation
+--   take {x, y, z} or {x = x, y = y, z = z}; leave an axis nil to keep it. Nothing changes if any
+--   field is invalid, or in combat. These are the player's own saved settings, as the Snapping menu
+--   sets them.
+-- ResetGridAlignment(): puts the fixed grid's position and rotation back to the world's.
+do
+    local MAX_SPAWNS_WAITING = 32
+    local spawnsWaiting = 0
+    local function finite(value, limit)
+        return type(value) == "number" and value == value and value >= -limit and value <= limit
+    end
+    -- The signed ID Edit Mode spawns: a template entry as it is, a display ID negative.
+    local function spawnID(spec)
+        if type(spec) ~= "table" then return nil, "Give a table with entry or displayID." end
+        local entry, display = spec.entry, spec.displayID
+        if (entry == nil) == (display == nil) then return nil, "Give either entry or displayID." end
+        local id = tonumber(entry or display)
+        if entry ~= nil then
+            if not id or id ~= math.floor(id) or id < 1 or id > 4294967295 then
+                return nil, "entry must be a whole number from 1 to 4294967295."
+            end
+            return id
+        end
+        id = id and math.abs(id)
+        if not id or id ~= math.floor(id) or id < 1 or id > 2147483648 then
+            return nil, "displayID must be a whole number from -2147483648 to 2147483648, other than 0."
+        end
+        return -id
+    end
+    local function spawnScale(spec)
+        if spec.scale == nil then return true end
+        local scale = spec.scale
+        if not finite(scale, 1e6) or scale <= 0 or scale > EditMode.ObjectServiceWire.MaxScale then
+            return nil, "scale must be above 0 and at most " .. EditMode.ObjectServiceWire.MaxScale .. "."
+        end
+        return scale
+    end
+    -- Whether Edit Mode can spawn for another addon now.
+    local function spawnReady(callback)
+        if callback ~= nil and type(callback) ~= "function" then return false, "callback must be a function." end
+        if not EditMode.IsAwake() then
+            if EditMode.RunsDirectX12 and EditMode.RunsDirectX12() then
+                return false, "Edit Mode doesn't run under DirectX 12."
+            end
+            return false, "Edit Mode hasn't started yet."
+        end
+        if not EditMode.RuntimeRunning() then
+            return false, EditMode.RuntimeMissingText() or "Edit Mode is still starting. Try again in a moment."
+        end
+        local permission = EditMode.BuildPermission
+        if permission and not permission.CanBuildHere() then
+            return false, "You need to be a member, officer or owner of this phase to spawn objects."
+        end
+        return true
+    end
+    local function report(callback, success, value)
+        if not callback then return end
+        local ok, err = pcall(callback, success, value)
+        if not ok then geterrorhandler()(err) end
+    end
+    -- Inside Edit Mode a creation asked to be selected becomes the selection the way the Catalogue's
+    -- do, without the cursor: while Edit Mode is still open, the selection is the one it was asked
+    -- from, and no other creation or placement is being handed over.
+    local function adoptCreated(op, owner)
+        local record = op and op.observation
+        if not (record and record.guid and record.spawn and EditMode.AdoptSpawn and EditMode.IsEditMode()) then return end
+        if EditMode.GetSelectionToken() ~= owner or (EditMode.HasPendingAdoption and EditMode.HasPendingAdoption())
+            or EPSILON_EDIT_MODE_CARRYACTIVE == 1 or EPSILON_EDIT_MODE_PREVIEWACTIVE == 1 then return end
+        local ok, err = pcall(EditMode.AdoptSpawn, record.spawn, record.entry, record.x, record.y, record.z,
+            true, false, owner, record, true)
+        if not ok then geterrorhandler()(err) end
+    end
+    local function createdSpawn(op, rows)
+        local spawn = op and op.createdSpawn or EditMode.ExtractCreatedSpawnId(rows)
+        return spawn ~= nil and tostring(spawn) or nil
+    end
+    local function failureText(op, rows, state)
+        if state == "unknown" then return "The server didn't confirm the spawn. Check the world before spawning again." end
+        -- Grab's own lines follow "Spawn with Grab: " and start in lower case.
+        if type(rows) == "table" and type(rows[1]) == "string" and rows[1] ~= "" then return (rows[1]:gsub("^%l", string.upper)) end
+        local reason = op and op.reason
+        if reason == nil or reason == "cancelled" then
+            return state == "cancelled" and "The spawn was cancelled before it was sent." or "Couldn't spawn that object."
+        end
+        return EditMode.ReasonText(reason, op.reasonContext or { action = "Create" })
+    end
+
+    function EditMode.SpawnObject(spec, callback)
+        local id, reason = spawnID(spec)
+        if not id then return false, reason end
+        local scale
+        scale, reason = spawnScale(spec)
+        if not scale then return false, reason end
+        local placement = { scale = spec.scale }
+        local x, y, z = spec.x, spec.y, spec.z
+        if x ~= nil or y ~= nil or z ~= nil then
+            if not (finite(x, 1e6) and finite(y, 1e6) and finite(z, 1e6)) then
+                return false, "x, y and z must be given together, as numbers."
+            end
+            placement.x, placement.y, placement.z = x, y, z
+        end
+        -- As the Catalogue sends a placement: X is roll, Y is pitch and Z is yaw. Create turns a
+        -- missing yaw to the character's facing and a missing pitch or roll to 0.
+        for key, name in pairs({ rx = "roll", ry = "pitch", rz = "yaw" }) do
+            local angle = spec[name]
+            if angle ~= nil then
+                if not finite(angle, 1e6) then return false, name .. " must be a number of degrees." end
+                placement[key] = angle
+            end
+        end
+        local ready
+        ready, reason = spawnReady(callback)
+        if not ready then return false, reason end
+        if spawnsWaiting >= MAX_SPAWNS_WAITING then return false, "Too many objects are waiting to spawn. Give it a moment." end
+        -- Outside Edit Mode the server selects it, as `.gob sel` would; inside it, Edit Mode does
+        -- (adoptCreated), from the selection it was asked from.
+        local inside = EditMode.IsEditMode()
+        local selecting = spec.select == true and not inside
+        local owner = spec.select == true and inside and EditMode.GetSelectionToken() or nil
+        local finished = false
+        local function status(op, state)
+            if finished then return end
+            local final = state == "confirmed" or state == "rejected" or state == "cancelled"
+                or (state == "unknown" and op and op.finished)
+            if not final then return end
+            finished = true
+            spawnsWaiting = spawnsWaiting - 1
+            local rows = op and op.rows and op.rows[1]
+            if state == "confirmed" then
+                if owner then adoptCreated(op, owner) end
+                report(callback, true, createdSpawn(op, rows))
+            else report(callback, false, failureText(op, rows, state)) end
+        end
+        -- Counted first: the service can answer before Create returns.
+        spawnsWaiting = spawnsWaiting + 1
+        local ok, op, why = pcall(EditMode.ObjectEditing.Create, id, placement, status, selecting and { select = true } or nil)
+        if ok and op then return true end
+        if not ok then geterrorhandler()(op); why = "Edit Mode couldn't send the spawn." end
+        if not finished then finished = true; spawnsWaiting = spawnsWaiting - 1 end
+        return false, why or "Edit Mode couldn't send the spawn."
+    end
+
+    function EditMode.PlaceWithGrab(spec, callback)
+        local id, reason = spawnID(spec)
+        if not id then return false, reason end
+        local scale
+        scale, reason = spawnScale(spec)
+        if not scale then return false, reason end
+        local onPlaced, onCancelled = spec.onPlaced, spec.onCancelled
+        if onPlaced ~= nil and type(onPlaced) ~= "function" then return false, "onPlaced must be a function." end
+        if onCancelled ~= nil and type(onCancelled) ~= "function" then return false, "onCancelled must be a function." end
+        local ready
+        ready, reason = spawnReady(callback)
+        if not ready then return false, reason end
+        local spawn = EditMode.SpawnWithGrab
+        if not spawn then return false, "Grab isn't available right now." end
+        if (tonumber(EPSILON_EDIT_MODE_BRIDGE_VERSION) or 0) < 2 then
+            return false, EditMode.ReasonText("runtime-too-old")
+        end
+        -- An answer that arrives before Request returns waits for it: a refused request has none.
+        local accepted, early, finished
+        local function result(success, value)
+            if finished then return end
+            if accepted == nil then early = { success, value }; return end
+            finished = true
+            report(callback, success, value)
+        end
+        -- How the placement ended, once, after the callback (Grab orders them). Grab's own line
+        -- follows "Spawn with Grab: "; without one, the creation's outcome says why.
+        local earlyEnd, endDone
+        local function hook(fn, value)
+            if not fn then return end
+            local hooked, err = pcall(fn, value)
+            if not hooked then geterrorhandler()(err) end
+        end
+        local function finish(placed, value, op)
+            if endDone then return end
+            if accepted == nil then earlyEnd = { placed, value, op }; return end
+            endDone = true
+            if placed then hook(onPlaced, tostring(value)); return end
+            local why = type(value) == "string" and value ~= "" and (value:gsub("^%l", string.upper))
+                or failureText(op, op and op.rows and op.rows[1], op and op.status)
+            hook(onCancelled, why)
+        end
+        -- Without a callback, Grab tells the player what went wrong, as it does for a typed spawn.
+        local request = { asked = true, creation = { entry = id, scale = spec.scale, select = true },
+            onResult = callback and function(success, rows, op)
+                if success then result(true, createdSpawn(op, rows))
+                else result(false, failureText(op, rows, op and op.status)) end
+            end or nil,
+            onEnd = (onPlaced or onCancelled) and finish or nil }
+        local ok, taken, why = pcall(spawn.Request, "gobject spawn " .. id, request)
+        if not ok then geterrorhandler()(taken); taken, why = false, "Grab couldn't take the spawn." end
+        accepted = taken and true or false
+        if not accepted then return false, why or (early and early[2]) or "Grab couldn't take the spawn." end
+        if early then result(early[1], early[2]) end
+        if earlyEnd then finish(earlyEnd[1], earlyEnd[2], earlyEnd[3]) end
+        return true
+    end
+
+    function EditMode.GrabSelected()
+        if InCombatLockdown() then return false, "Edit Mode is unavailable in combat." end
+        if not EditMode.IsAwake() then return false, "Edit Mode hasn't started yet." end
+        if not EditMode.LiteMode.IsToolsActive() then
+            return false, "Edit Mode's tools are off. Open Edit Mode, or keep its gizmo on outside it."
+        end
+        if not EditMode.LiteActions.Target() then return false, "Select an object first." end
+        local ok, taken = pcall(EditMode.LiteControls.Grab, false)
+        if not ok then geterrorhandler()(taken); return false, "Grab couldn't pick up the selection." end
+        if not taken then return false, "Grab couldn't pick up the selection." end
+        return true
+    end
+
+    local function snapSettings()
+        local saved = EditMode.db and EditMode.db.liteSnap
+        if type(saved) ~= "table" or not saved.layoutsSnapSchema or not EditMode.LayoutsSnapping or not EditMode.LiteControls then
+            return nil, "Edit Mode's settings haven't loaded yet."
+        end
+        return saved
+    end
+    local function axes(values) return { values[1], values[2], values[3] } end
+
+    function EditMode.GetGridSettings()
+        local saved, reason = snapSettings()
+        if not saved then return nil, reason end
+        local snapshot = EditMode.LayoutsSnapping.Snapshot()
+        if not snapshot then return nil, "Edit Mode's settings haven't loaded yet." end
+        return {
+            enabled = saved.enabled == true,
+            type = saved.snapType == 0 and "incremental" or "fixed",
+            stepMode = snapshot.mode == "dynamic" and "dynamic" or "static",
+            stepScale = snapshot.scale,
+            perAxis = snapshot.perAxis == true,
+            step = axes(snapshot.steps),
+            rotationStep = saved.rotationStep,
+            gridPosition = axes(saved.positionAnchor),
+            gridRotation = { saved.gridRotationX, saved.gridRotationY, saved.gridRotationZ },
+        }
+    end
+
+    local GRID_FIELDS = { enabled = true, type = true, stepMode = true, stepScale = true, perAxis = true,
+        step = true, rotationStep = true, gridPosition = true, gridRotation = true }
+    local function moveStep(value) return finite(value, 50000) and value >= 0 end
+    -- gridPosition or gridRotation as {x, y, z} or {x = x, y = y, z = z}: the three axes, nil where
+    -- one is left out. Nil for a table in neither form, or in both at once.
+    local function gridAxes(values)
+        if type(values) ~= "table" then return nil end
+        local listed = values[1] ~= nil or values[2] ~= nil or values[3] ~= nil
+        local keyed = values.x ~= nil or values.y ~= nil or values.z ~= nil
+        if listed == keyed then return nil end
+        if keyed then return { values.x, values.y, values.z } end
+        return { values[1], values[2], values[3] }
+    end
+    -- Nil when every given field is valid, else the reason.
+    local function invalidGrid(changes)
+        if type(changes) ~= "table" then return "Give a table of the settings to change." end
+        for key in pairs(changes) do
+            if not GRID_FIELDS[key] then return "There's no grid setting called " .. tostring(key) .. "." end
+        end
+        local c = changes
+        if c.enabled ~= nil and type(c.enabled) ~= "boolean" then return "enabled must be true or false." end
+        if c.type ~= nil and c.type ~= "fixed" and c.type ~= "incremental" then return 'type must be "fixed" or "incremental".' end
+        if c.stepMode ~= nil and c.stepMode ~= "static" and c.stepMode ~= "dynamic" then
+            return 'stepMode must be "static" or "dynamic".'
+        end
+        if c.stepScale ~= nil and c.stepScale ~= .25 and c.stepScale ~= .5 and c.stepScale ~= 1 then
+            return "stepScale must be 0.25, 0.5 or 1."
+        end
+        if c.perAxis ~= nil and type(c.perAxis) ~= "boolean" then return "perAxis must be true or false." end
+        if c.step ~= nil then
+            local perAxis = type(c.step) == "table"
+            if perAxis then
+                for i = 1, 3 do
+                    if not moveStep(c.step[i]) then return "step needs three numbers from 0 to 50000." end
+                end
+            elseif not moveStep(c.step) then return "step must be from 0 to 50000." end
+            if c.perAxis ~= nil and c.perAxis ~= perAxis then
+                return "perAxis doesn't match step: one number is for every axis, {x, y, z} for each axis."
+            end
+        end
+        if c.rotationStep ~= nil and not (finite(c.rotationStep, 180) and c.rotationStep >= .1) then
+            return "rotationStep must be from 0.1 to 180."
+        end
+        for _, key in ipairs({ "gridPosition", "gridRotation" }) do
+            if c[key] ~= nil then
+                local values = gridAxes(c[key])
+                if not values then return key .. " must be {x, y, z}." end
+                for i = 1, 3 do
+                    if values[i] ~= nil and not finite(values[i], 1000000) then
+                        return key .. " takes numbers from -1000000 to 1000000."
+                    end
+                end
+            end
+        end
+    end
+
+    function EditMode.SetGridSettings(changes)
+        local saved, reason = snapSettings()
+        if not saved then return false, reason end
+        reason = invalidGrid(changes)
+        if reason then return false, reason end
+        if InCombatLockdown() then return false, "Snapping can't be changed in combat." end
+        local Snap, Controls, c = EditMode.LayoutsSnapping, EditMode.LiteControls, changes
+        local applied = true
+        local function apply(result) applied = applied and result ~= false end
+        if c.enabled ~= nil then apply(Snap.SetEnabled(c.enabled)) end
+        if c.type ~= nil then apply(Snap.SetGridMode(c.type == "fixed" and 1 or 0)) end
+        if type(c.step) == "table" then
+            apply(Snap.SetPerAxis(true))
+            for i = 1, 3 do apply(Snap.SetStep(i, c.step[i])) end
+        elseif c.step ~= nil then apply(Snap.SetAllSteps(c.step))
+        elseif c.perAxis ~= nil then apply(Snap.SetPerAxis(c.perAxis)) end
+        if c.stepScale ~= nil then apply(Snap.SetScale(c.stepScale)) end
+        if c.stepMode ~= nil then apply(Snap.SetMode(c.stepMode == "dynamic" and "dynamic" or "uniform")) end
+        if c.rotationStep ~= nil then apply(Controls.SetRotationStep(c.rotationStep)) end
+        for key, kind in pairs({ gridPosition = "offset", gridRotation = "rotation" }) do
+            local values = c[key] ~= nil and gridAxes(c[key])
+            if values then
+                for i = 1, 3 do
+                    if values[i] ~= nil then apply(Controls.SetNumber(kind, i, values[i])) end
+                end
+            end
+        end
+        -- As the Snapping menu does after each change: the runtime and open windows show it.
+        Controls.Publish()
+        if EditMode.DockSettings and EditMode.DockSettings.Refresh then EditMode.DockSettings.Refresh() end
+        if not applied then return false, "Some of the settings couldn't be changed." end
+        return true
+    end
+
+    function EditMode.ResetGridAlignment()
+        local saved, reason = snapSettings()
+        if not saved then return false, reason end
+        if InCombatLockdown() then return false, "Snapping can't be changed in combat." end
+        EditMode.LiteControls.ResetGrid()
+        if EditMode.DockSettings and EditMode.DockSettings.Refresh then EditMode.DockSettings.Refresh() end
+        return true
+    end
+end
+
+EditMode.API_VERSION = 2
 _G.EpsilonEditModeAPI = EditMode

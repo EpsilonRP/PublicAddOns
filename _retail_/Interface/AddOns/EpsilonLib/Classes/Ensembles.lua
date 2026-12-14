@@ -11,8 +11,8 @@ local EpsilonLib, EpsiLib = ...;
 --  Index bases:
 --    * componentIndex -> 1-based Lua array index into model/texture
 --                        components, used by RemoveComponent,
---                        ToggleGeoset, ToggleSubmesh and SetParticles
---                        (-> 0-based)
+--                        ToggleGeoset, ToggleSubmesh, SetParticles and
+--                        SetLights (-> 0-based)
 --    * geosetIndex    -> 1-based Lua array index into component.geosets
 --                        (converted to 0-based for C_Ensemble)
 --    * submeshIndex   -> 1-based Lua array index into geoset.submeshes
@@ -253,6 +253,18 @@ function EnsembleMixin:SetParticles(componentIndex, enabled)
     return applyResult(self, api)
 end
 
+---Switch the lights of one model component on or off: the light sources of
+---the piece's own model, such as the glow around a wand. The choice is part
+---of the ensemble and is saved with it.
+---@param componentIndex number  1-based Lua index into modelComponents (converted to 0-based)
+---@param enabled boolean  false = the piece's lights stay dark
+---@return EnsembleClass  unchanged when the DLL has no C_Ensemble.SetLights
+function EnsembleMixin:SetLights(componentIndex, enabled)
+    if not C_Ensemble or not C_Ensemble.SetLights then return self end
+    local api = C_Ensemble.SetLights(componentIndex - 1, enabled and true or false, self.data.ensembleId)
+    return applyResult(self, api)
+end
+
 ---@param geosetId number  geoset id (skinSectionId)
 ---@param actor? table  ModelSceneActor to seed from (preview); nil = live player
 ---@return EnsembleClass
@@ -415,6 +427,17 @@ function Ensemble.GetCharacterGeosetLabels(actor)
     return C_Ensemble.GetCharacterGeosetLabels()
 end
 
+-- What a DLL without C_Ensemble.GetMaxModelPieces stops at.
+local MAX_MODEL_PIECES_OLD_DLL = 12
+
+---@return number  how many model pieces one ensemble holds. AddItem adds no
+---                further model past it and raises no error; textures are
+---                not counted
+function Ensemble.GetMaxModelPieces()
+    local max = C_Ensemble and C_Ensemble.GetMaxModelPieces and C_Ensemble.GetMaxModelPieces()
+    return type(max) == "number" and max or MAX_MODEL_PIECES_OLD_DLL
+end
+
 ---@return boolean  true when the DLL can reorder texture components
 ---                 (C_Ensemble.SetTextureOrder)
 function Ensemble.CanSetTextureOrder()
@@ -449,6 +472,32 @@ function Ensemble.ModelHasParticles(component)
     if not C_Ensemble or not C_Ensemble.GetModelParticleEmitterCount then return nil end
     if type(component) ~= "table" or not component.filedataid then return nil end
     local count = C_Ensemble.GetModelParticleEmitterCount(component.filedataid)
+    if type(count) ~= "number" then return nil end
+    return count > 0
+end
+
+---@return boolean  true when the DLL can switch a model component's lights
+---                 (C_Ensemble.SetLights)
+function Ensemble.CanSetLights()
+    return C_Ensemble ~= nil and C_Ensemble.SetLights ~= nil
+end
+
+---@return boolean  true when the DLL can say how many lights a model file
+---                 has (C_Ensemble.GetModelLightCount)
+function Ensemble.CanGetModelLights()
+    return C_Ensemble ~= nil and C_Ensemble.GetModelLightCount ~= nil
+end
+
+---Whether the model of a model component has lights, which is what the
+---piece's light switch (SetLights) turns on and off.
+---@param component table  model component ({ filedataid, ... })
+---@return boolean|nil  true = it has some, false = it has none, nil = not
+---                     known: the DLL has not seen a loaded model of that
+---                     file yet, or has no C_Ensemble.GetModelLightCount
+function Ensemble.ModelHasLights(component)
+    if not C_Ensemble or not C_Ensemble.GetModelLightCount then return nil end
+    if type(component) ~= "table" or not component.filedataid then return nil end
+    local count = C_Ensemble.GetModelLightCount(component.filedataid)
     if type(count) ~= "number" then return nil end
     return count > 0
 end

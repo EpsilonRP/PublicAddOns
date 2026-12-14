@@ -235,6 +235,78 @@ function Api.DeleteEnsemble(ensembleId, onDone)
 end
 
 --------------------------------------------------------------------------
+-- Model entries of a display. C_Ensemble.AddItem's modelIndex picks one of
+-- the display's raw model entries, while GetItemDisplayInfoIDs' slotCount
+-- only counts the entries that hold a model. Most displays fill entry 0
+-- first, but some leave it empty and keep their only model in entry 1:
+-- the Oribos collars and other collection cowls and belts, backpacks and
+-- back pieces. Asking for entries 0 .. slotCount - 1 then hit the empty
+-- entry and added nothing, whatever attach point was picked. AddItem skips
+-- an empty or out-of-range entry without an error, so these helpers try
+-- the entries in order and check whether a piece was added.
+--------------------------------------------------------------------------
+-- Extra entries tried past slotCount. Two-entry displays need at most one;
+-- the rest is room for displays with more entries. A try that finds no
+-- model changes nothing.
+local MAX_EMPTY_MODEL_ENTRIES = 4
+
+local function modelPieceCount(ens)
+    return #(ens.data and ens.data.modelComponents or {})
+end
+
+-- The most model pieces an ensemble holds when ens is that full, nil while
+-- there is room (and with an EpsilonLib that cannot tell). A full ensemble
+-- takes no further model, silently, so the windows tell the player.
+function Api.GetReachedPieceLimit(ens)
+    local max = Ensemble.GetMaxModelPieces and Ensemble.GetMaxModelPieces()
+    if max and modelPieceCount(ens) >= max then
+        return max
+    end
+    return nil
+end
+
+-- Add all of a display's model pieces (slotCount of them), trying raw
+-- entries from 0 up. pointForEntry(index) returns the attach point for raw
+-- entry index (shoulder pairs mirror after entry 0).
+-- @param ens EnsembleClass
+-- @param displayId number
+-- @param slotCount number  from GetItemDisplayInfoIDs
+-- @param pointForEntry function(index) -> attach point
+function Api.AddModelEntries(ens, displayId, slotCount, pointForEntry)
+    local added, index = 0, 0
+    local before = modelPieceCount(ens)
+    while added < slotCount and index < slotCount + MAX_EMPTY_MODEL_ENTRIES do
+        ens:AddItem(displayId, pointForEntry(index), index)
+        local after = modelPieceCount(ens)
+        if after > before then
+            added = added + 1
+        end
+        before = after
+        index = index + 1
+    end
+end
+
+-- Add one model piece of a display at attachPoint: tries raw entry
+-- firstIndex, then the entries after it, and stops at the first that adds
+-- a piece. AddItem replaces ens.data with the server's state, so an import
+-- whose ens still holds the payload passes the scratch's real piece count
+-- as piecesBefore.
+-- @return number|nil, number  the raw entry that added the piece (nil when
+--                             none did), and the piece count after the tries
+function Api.AddModelPiece(ens, displayId, attachPoint, firstIndex, piecesBefore)
+    local before = piecesBefore or modelPieceCount(ens)
+    for index = firstIndex, firstIndex + MAX_EMPTY_MODEL_ENTRIES do
+        ens:AddItem(displayId, attachPoint, index)
+        local after = modelPieceCount(ens)
+        if after > before then
+            return index, after
+        end
+        before = after
+    end
+    return nil, before
+end
+
+--------------------------------------------------------------------------
 -- Export a stored ensemble to a printable string (full snapshot).
 -- @param ensembleData EnsembleData
 -- @return string

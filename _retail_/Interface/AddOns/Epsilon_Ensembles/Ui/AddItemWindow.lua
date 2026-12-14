@@ -15,6 +15,7 @@ local _, EpsilonEnsembles = ...
 
 local Ensemble         = EpsilonLib.Classes.Ensemble
 local AttachmentPoints = EpsilonEnsembles.Core.AttachmentPoints
+local Api              = EpsilonEnsembles.Api.EnsembleApi
 
 -- ItemForge registers "EpsilonEnsembles" with AddonCommands already
 -- (Register errors on a second registration), so reuse that registry entry.
@@ -345,6 +346,32 @@ function EpsilonEnsemblesAddItemWindowMixin:OnShow()
         self:SetPoint("CENTER", UIParent, "CENTER")
         self.positioned = true
     end
+    self:UpdateLimitMessage(EpsilonEnsembles:GetCurrentEnsemble())
+end
+
+-------------------------------------------------------------------------------
+-- Full ensemble: AddItem skips a model past the piece limit without an error,
+-- so the message line says it. Called on show and after every change to the
+-- components (RefreshComponentList); the line is cleared again once there is
+-- room, unless something else has been written there since.
+-- @param ens EnsembleClass|nil
+-- @param added number|nil, wanted number|nil  the pieces of the look just
+--        added that went in, when only some of them did
+-------------------------------------------------------------------------------
+function EpsilonEnsemblesAddItemWindowMixin:UpdateLimitMessage(ens, added, wanted)
+    local limit = ens and Api.GetReachedPieceLimit(ens)
+    if limit then
+        local text = added
+            and ("Only %d of %d pieces fit: this ensemble is full (%d model pieces)."):format(added, wanted, limit)
+            or ("This ensemble is full (%d model pieces). Remove one to add another."):format(limit)
+        self.limitText = "|cffff5959" .. text .. "|r"
+        self.Message:SetText(self.limitText)
+    elseif self.limitText then
+        if self.Message:GetText() == self.limitText then
+            self.Message:SetText("")
+        end
+        self.limitText = nil
+    end
 end
 
 function EpsilonEnsemblesAddItemWindowMixin:OnHide()
@@ -574,9 +601,12 @@ end
 -- ShoulderPair(6) = 5, so this also holds for legacy rows stored with 6 and
 -- no flag. Individual shoulder points (5/6) add the matching single model
 -- slot (slot 0 = left model -> 6, slot 1 = right model -> 5); other points
--- take slot 0 on attach, then the mirrored point. Texture-only entries add
--- a single call without attachPoint (server derives body sections). Then
--- refresh the component list + re-equip the preview.
+-- take slot 0 on attach, then the mirrored point. A display can leave slot 0
+-- empty and keep its model in slot 1 (the Oribos collars), so the slots are
+-- tried in order until slotCount pieces are in (Api.AddModelEntries).
+-- Texture-only entries add a single call without attachPoint (server
+-- derives body sections). Then refresh the component list + re-equip the
+-- preview.
 -------------------------------------------------------------------------------
 -- Remember which item this look was added from. The components carry the
 -- look's display id, so one record covers all of them. A look added by its
@@ -595,27 +625,34 @@ function EpsilonEnsemblesAddItemWindowMixin:OnAddRow(data)
         self.Message:SetText("No ensemble to add to - open an ensemble first.")
         return
     end
+    local before, wanted = #ens.data.modelComponents, data.slotCount
     if data.slotCount > 0 then
+        -- Slot 0 on the chosen point, later slots on its mirror (only a
+        -- shoulder point mirrors; every other point passes through).
+        local function pointForSlot(slot)
+            return slot == 0 and data.attachPoint or AttachmentPoints.ShoulderPair(data.attachPoint)
+        end
         if data.pairShoulder or data.attachPoint == SHOULDER_PAIR then
             -- Mirrored pair: slot 0 at 6, slot 1 at 5.
-            for i = 0, data.slotCount - 1 do
-                local point = i == 0 and data.attachPoint or AttachmentPoints.ShoulderPair(data.attachPoint)
-                ens:AddItem(data.displayId, point, i)
-            end
+            Api.AddModelEntries(ens, data.displayId, data.slotCount, pointForSlot)
         elseif SHOULDER_MODEL_SLOT[data.attachPoint] then
             -- Single shoulder: only the model slot matching the side.
+            wanted = 1
             ens:AddItem(data.displayId, data.attachPoint, SHOULDER_MODEL_SLOT[data.attachPoint])
         else
-            for i = 0, data.slotCount - 1 do
-                local point = i == 0 and data.attachPoint or AttachmentPoints.ShoulderPair(data.attachPoint)
-                ens:AddItem(data.displayId, point, i)
-            end
+            Api.AddModelEntries(ens, data.displayId, data.slotCount, pointForSlot)
         end
     else
         ens:AddItem(data.displayId)
     end
     self:RecordSource(data)
     EpsilonEnsembles:RefreshComponentList(ens)
+    -- A look that only went in partly, such as one shoulder of a pair.
+    local added = #ens.data.modelComponents - before
+    local window = EpsilonEnsemblesCreateWindow and EpsilonEnsemblesCreateWindow.AddItemWindow
+    if window and added > 0 and added < wanted then
+        window:UpdateLimitMessage(ens, added, wanted)
+    end
     EpsilonEnsembles:EquipPreview(ens)
 end
 

@@ -25,6 +25,11 @@ local function particleSwitchAvailable()
     return Ensemble.CanSetParticles ~= nil and Ensemble.CanSetParticles()
 end
 
+-- True when a piece's lights can be switched (C_Ensemble.SetLights), the same way.
+local function lightSwitchAvailable()
+    return Ensemble.CanSetLights ~= nil and Ensemble.CanSetLights()
+end
+
 -- ===========================================================================
 --  Shared inserted frame (reparented into whichever popup is shown)
 -- ===========================================================================
@@ -97,8 +102,8 @@ end
 --- window mixin). Rebuilds the server scratch ensemble, puts its textures
 --- back into the exported order (the layering), restores the exported
 --- geoset/submesh toggle states (model components + character geosets) and
---- each model piece's particle switch, then opens the create window on the
---- fresh state.
+--- each model piece's particle and light switches, then opens the create
+--- window on the fresh state.
 function ImportExport.RunImport(payload)
     local data, err = Api.Import(payload)
     if not data then
@@ -116,8 +121,11 @@ function ImportExport.RunImport(payload)
     local ens = Ensemble:FromData(data)
 
     -- Model components: group by display id; each component keeps its own
-    -- attachmentId, and its 0-based position within the group becomes the
-    -- modelIndex (shoulder pairs restore as 5/6).
+    -- attachmentId and takes the display's next model slot (shoulder pairs
+    -- restore as 5/6). A display can leave slot 0 empty and keep its model
+    -- in slot 1 (the Oribos collars), so an empty slot is skipped
+    -- (Api.AddModelPiece). The scratch was just wiped, so it starts with no
+    -- pieces; ens.data still holds the payload until the first AddItem.
     local groups = {}
     local groupOrder = {}
     for _, comp in ipairs(data.modelComponents or {}) do
@@ -129,12 +137,19 @@ function ImportExport.RunImport(payload)
         end
         g[#g + 1] = comp
     end
+    local pieces = 0
     for _, id in ipairs(groupOrder) do
-        local comps = groups[id]
-        for pos, comp in ipairs(comps) do
-            ens:AddItem(id, comp.attachmentId, pos - 1)
+        local nextSlot = 0
+        for _, comp in ipairs(groups[id]) do
+            local used
+            used, pieces = Api.AddModelPiece(ens, id, comp.attachmentId, nextSlot, pieces)
+            nextSlot = (used or nextSlot) + 1
         end
     end
+    -- Pieces past the limit are not added; finishImport tells the player.
+    -- The first AddItem has put the scratch's state into ens.
+    local wantedPieces = #(data.modelComponents or {})
+    local pieceLimit = pieces < wantedPieces and Api.GetReachedPieceLimit(ens)
 
     -- Texture-only components: display ids that never appeared as model
     -- components (model AddItem already re-adds shared textures). No
@@ -175,17 +190,18 @@ function ImportExport.RunImport(payload)
     --     components are not addressable;
     --   * characterGeosets — overrides on the player's base skin; ids absent
     --     from the live catalog (different race/skin) are skipped.
-    -- A model component's geosets list can also hold its particle switch
-    -- (Data.PARTICLES_GEOSET_ID). It is no geoset: it is never counted or
-    -- matched as one below, and its state is put back on its own.
+    -- A model component's geosets list can also hold its particle and light
+    -- switches (Data.PARTICLES_GEOSET_ID, Data.LIGHTS_GEOSET_ID). They are no
+    -- geosets: they are never counted or matched as one below, and their
+    -- states are put back on their own.
     local expectedFdids = {} -- payload components with geosets gate the poll
     do
         local seen = {}
         for _, comp in ipairs(data.modelComponents or {}) do
             if not seen[comp.filedataid] then
                 seen[comp.filedataid] = true
-                -- A piece that carries the particle switch alone has no
-                -- geoset states to wait for.
+                -- A piece that carries switches alone has no geoset
+                -- states to wait for.
                 if Data.CountComponentGeosets(comp) > 0 then
                     expectedFdids[#expectedFdids + 1] = comp.filedataid
                 end
@@ -205,8 +221,8 @@ function ImportExport.RunImport(payload)
         local byFdid = firstByFiledataid(state.modelComponents)
         for _, fdid in ipairs(expectedFdids) do
             local comp = byFdid[fdid]
-            -- Served means its geosets are there; a list that holds the
-            -- particle switch alone is still waiting for them.
+            -- Served means its geosets are there; a list that holds
+            -- switches alone is still waiting for them.
             if not comp or Data.CountComponentGeosets(comp) == 0 then
                 return false
             end
@@ -232,8 +248,8 @@ function ImportExport.RunImport(payload)
                 local freshIndex = freshIndexByFdid[imported.filedataid]
                 local fresh = freshIndex and state.modelComponents[freshIndex]
                 if fresh and fresh.geosets and imported.geosets then
-                    -- Geosets pair off in list order, the particle switch
-                    -- left out on both sides (it can sit anywhere in an
+                    -- Geosets pair off in list order, the switches left
+                    -- out on both sides (they can sit anywhere in an
                     -- imported list). gi is the geoset's own position in
                     -- the fresh list, which is what the toggles take.
                     for _, pair in ipairs(Data.PairComponentGeosets(fresh, imported)) do
@@ -259,6 +275,13 @@ function ImportExport.RunImport(payload)
                     local wanted = Data.ComponentParticlesEnabled(imported)
                     if wanted ~= Data.ComponentParticlesEnabled(fresh) then
                         ens:SetParticles(freshIndex, wanted)
+                    end
+                end
+                -- The light switch, the same way.
+                if fresh and lightSwitchAvailable() then
+                    local wanted = Data.ComponentLightsEnabled(imported)
+                    if wanted ~= Data.ComponentLightsEnabled(fresh) then
+                        ens:SetLights(freshIndex, wanted)
                     end
                 end
             end
@@ -292,10 +315,18 @@ function ImportExport.RunImport(payload)
         restoreComponentGeosets(state)
         restoreCharacterGeosets()
 
-        -- Pull the fresh scratch state and open the editor on it
-        -- (InitCreateWindow re-equips the preview on a fresh dressing room).
+        -- Pull the fresh scratch state and open the editor on it, the way
+        -- New Ensemble does (InitCreateWindow re-equips the preview on a
+        -- fresh dressing room).
         local fresh = Ensemble.Query(0) or ens
-        EpsilonEnsembles:InitCreateWindow(fresh)
+        EpsilonEnsembles:OpenImportedEnsemble(fresh)
+
+        -- The status line fades after a few seconds, so chat has it as well.
+        if pieceLimit then
+            local leftOut = ("%d of %d pieces were left out."):format(wantedPieces - pieces, wantedPieces)
+            EpsilonEnsembles:ShowEditorStatus("Ensemble full: " .. leftOut)
+            print(("|cffff8800EpsilonEnsembles:|r An ensemble holds %d model pieces, so %s"):format(pieceLimit, leftOut))
+        end
     end
 
     local deadline = GetTime() + GEOSET_POLL_TIMEOUT

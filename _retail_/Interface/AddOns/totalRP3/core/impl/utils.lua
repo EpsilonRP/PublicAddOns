@@ -1246,7 +1246,7 @@ end
 
 function Utils.music.getTitle(musicURL)
 	if type(musicURL) == "number" then
-		musicURL = LibRPMedia:GetMusicNameByFile(musicURL);
+		musicURL = LibRPMedia:GetMusicNameByFile(musicURL) or ("<File: %s>"):format(musicURL);
 	end
 
 	local musicTitle;
